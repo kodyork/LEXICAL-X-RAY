@@ -36,8 +36,8 @@
     <section id="screen-test" class="screen">
       <div class="progress-wrapper">
         <div class="progress-meta">
-          <span><strong class="phase-tag" id="phase-badge">PHASE 1</strong> <span id="question-counter">01 / 40</span></span>
-          <span id="live-band">CALIBRATING...</span>
+          <span><strong class="phase-tag" id="phase-badge">PHASE 1</strong></span>
+          <span id="question-counter">01 / 40</span>
         </div>
         <div class="progress-bar">
           <div class="progress-fill" id="progress-fill"></div>
@@ -137,7 +137,7 @@
         </div>
       </div>
 
-      <!-- 2カラム: 語彙領域レーダー & 作家シンクロ -->
+      <!-- 2カラム: 語彙領域レーダー & 作家適合度(トップ1集約) -->
       <div class="grid-2col">
         <div class="card">
           <h3>語彙領域プロファイル (5ジャンル均等抽出)</h3>
@@ -149,9 +149,13 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card author-card-wrapper">
           <h3>作家・作品との語彙適合度</h3>
-          <div id="author-sync-list" class="sync-list"></div>
+          <div id="author-top-match"></div>
+          <details class="other-authors-details">
+            <summary>他の基準作品との比較を見る</summary>
+            <div id="author-other-list" class="sync-list"></div>
+          </details>
         </div>
       </div>
 
@@ -183,7 +187,8 @@
       </div>
 
       <div class="footer-actions">
-        <button id="btn-share" class="btn-primary">診断結果をコピーしてシェア</button>
+        <button id="btn-download-cert" class="btn-primary">鑑定書画像 (PNG) を保存</button>
+        <button id="btn-share" class="btn-ghost">テキスト結果をコピー</button>
         <button id="btn-retry" class="btn-ghost">もう一度測定する</button>
       </div>
     </section>
