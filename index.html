@@ -28,34 +28,7 @@
           全40問の測定から、知ったかぶりや勘違いの影響を排除した真の語彙サイズを95%信頼区間付きで算出します。
         </p>
 
-        <div class="feature-grid">
-          <div class="feature-item">
-            <span class="f-num">01</span>
-            <div>
-              <strong>適応型スキャン（全40問）</strong>
-              <p>回答状況と反応時間に応じて出題難易度をリアルタイムに最適化</p>
-            </div>
-          </div>
-          <div class="feature-item">
-            <span class="f-num">02</span>
-            <div>
-              <strong>バイアス補正・意味検証</strong>
-              <p>擬似単語と終盤の4択確認により、曖昧な記憶や誤認を補正</p>
-            </div>
-          </div>
-          <div class="feature-item">
-            <span class="f-num">03</span>
-            <div>
-              <strong>語彙プロファイル可視化</strong>
-              <p>5領域のバランスと語彙拡張時の読解変化をシミュレーション</p>
-            </div>
-          </div>
-        </div>
-
-        <button id="btn-start" class="btn-primary">
-          <span>測定を開始する</span>
-          <span class="key-hint">SPACE</span>
-        </button>
+        <button id="btn-start" class="btn-primary">Start</button>
       </div>
     </section>
 
@@ -89,10 +62,10 @@
       </div>
     </section>
 
-    <!-- 画面3: PHASE 2 抜打ち意味検証（4択確認） -->
+    <!-- 画面3: PHASE 2 抜打ち意味検証(4択確認) -->
     <section id="screen-verify" class="screen">
       <div class="verify-banner">
-        <span class="verify-badge">PHASE 2 : VERIFICATION CHECK（意味確認）</span>
+        <span class="verify-badge">PHASE 2 : VERIFICATION CHECK (意味確認)</span>
         <span id="verify-counter" class="mono-sm">1 / 4</span>
       </div>
 
@@ -103,7 +76,7 @@
         <div class="verify-options" id="verify-options"></div>
 
         <button id="btn-verify-unsure" class="btn-unsure">
-          うろ覚えだった（未習得として申告する）
+          うろ覚えだった (未習得として申告する)
         </button>
       </div>
     </section>
@@ -122,13 +95,13 @@
       <!-- スコアカード -->
       <div class="result-hero">
         <div class="score-block">
-          <span class="score-label">ESTIMATED LEXICAL SIZE（Word Family基準）</span>
+          <span class="score-label">ESTIMATED LEXICAL SIZE (Word Family基準)</span>
           <div class="score-number">
             <span id="final-vocab-count">0</span>
             <span class="unit">語族</span>
           </div>
           <div class="ci-badge" id="ci-range">95%信頼区間: 0 〜 0 語</div>
-          <div class="lemma-sub" id="lemma-equiv">見出し語（Lemma）換算: 約 0 語</div>
+          <div class="lemma-sub" id="lemma-equiv">見出し語(Lemma)換算: 約 0 語</div>
           <div class="cefr-badge" id="cefr-badge">CEFR C1</div>
         </div>
 
@@ -145,7 +118,7 @@
               <span class="m-val" id="avg-rt">0.00s</span>
             </div>
             <div class="metric">
-              <span class="m-label">逡巡（迷い）</span>
+              <span class="m-label">逡巡(迷い)</span>
               <span class="m-val" id="hesitation-count">0回</span>
             </div>
             <div class="metric">
@@ -157,7 +130,7 @@
               <span class="m-val" id="illusion-count">0回</span>
             </div>
             <div class="metric">
-              <span class="m-label">弁別力 d'</span>
+              <span class="m-label">弁別力指標</span>
               <span class="m-val" id="d-prime-val">0.00</span>
             </div>
           </div>
@@ -167,7 +140,7 @@
       <!-- 2カラム: 語彙領域レーダー & 作家シンクロ -->
       <div class="grid-2col">
         <div class="card">
-          <h3>語彙領域プロファイル（5ジャンル均等抽出）</h3>
+          <h3>語彙領域プロファイル (5ジャンル均等抽出)</h3>
           <div class="radar-container" id="radar-container"></div>
           <div class="archetype-box">
             <span class="archetype-tag">LEXICAL ARCHETYPE</span>
@@ -186,7 +159,7 @@
       <div class="card fog-card">
         <div class="fog-header">
           <div>
-            <h3>語彙拡張シミュレーション（Reading Clarity）</h3>
+            <h3>語彙拡張シミュレーション (Reading Clarity)</h3>
             <p class="fog-sub">現在の推定語彙力では網掛け部分の単語が未習得領域にあります。スライダーで語彙力を増やした際の見え方の変化を確認できます。</p>
           </div>
           <div class="slider-control">
@@ -201,7 +174,7 @@
       <div class="card">
         <div class="weak-header">
           <div>
-            <h3>境界線ワード（優先学習リスト）</h3>
+            <h3>境界線ワード (優先学習リスト)</h3>
             <p class="fog-sub">意味誤認・逡巡・未習得として検出された単語を優先順に抽出しました。</p>
           </div>
           <button id="btn-export-csv" class="btn-secondary">Anki用CSVをダウンロード</button>
@@ -215,18 +188,18 @@
       </div>
     </section>
 
-    <!-- 別の場所：学術的アプローチ・技術仕様・限界についての解説 -->
+    <!-- 学術的アプローチ・技術仕様・限界についての解説 -->
     <section id="methodology-section" class="methodology-wrapper">
       <details id="methodology-details" class="methodology-card">
         <summary>
-          <span>測定アルゴリズム・学術的背景と限界について（Methodology &amp; Limitations）</span>
+          <span>測定アルゴリズム・学術的背景と限界について (Methodology &amp; Limitations)</span>
           <span class="toggle-icon">+</span>
         </summary>
         <div class="methodology-content">
           <div class="method-block">
             <h4>1. 本ツールが従来の語彙テストより優れている理由</h4>
             <p>
-              従来のWeb上の語彙力テストの多くは「知っている単語にチェックを入れるだけ」の単純な自己申告方式を採用しています。この方式では、曖昧な記憶を「知っている」とみなす<strong>過剰申告バイアス</strong>や、少ない出題数による偶然のスコア変動が避けられませんでした。本ツールは、心理測定学（サイコメトリクス）の手法と行動データ（反応時間・検証テスト）を統合することで、短時間かつ客観性の高い推定を実現しています。
+              従来のWeb上の語彙力テストの多くは「知っている単語にチェックを入れるだけ」の単純な自己申告方式を採用しています。この方式では、曖昧な記憶を「知っている」とみなす<strong>過剰申告バイアス</strong>や、少ない出題数による偶然のスコア変動が避けられませんでした。本ツールは、心理測定学(サイコメトリクス)の手法と行動データ(反応時間・検証テスト)を統合することで、短時間かつ客観性の高い推定を実現しています。
             </p>
           </div>
 
@@ -234,13 +207,13 @@
             <h4>2. 採用している学術的・技術的アプローチ</h4>
             <ul>
               <li>
-                <strong>項目反応理論（IRT）とベイズ推定：</strong> 2パラメータ・ロジスティックモデル（2PL-IRT）に基づき、1問ごとの正誤と反応速度から受検者の能力値 $\theta$ の事後確率分布をリアルタイムに積分計算（EAP推定）しています。単なる点推定ではなく、統計的な誤差幅を示す<strong>95%信頼区間</strong>を算出します。
+                <strong>項目反応理論(IRT)とベイズ推定：</strong> 2パラメータ・ロジスティックモデル(2PL-IRT)に基づき、1問ごとの正誤と反応速度から受検者の語彙能力水準の事後確率分布をリアルタイムに積分計算(EAP推定)しています。単なる点推定ではなく、統計的な誤差幅を示す<strong>95%信頼区間</strong>を算出します。
               </li>
               <li>
-                <strong>信号検出理論（SDT）によるバイアス補正：</strong> 実在語（30問）に英語の音韻規則に沿った架空の擬似単語（10問）を混ぜて出題します。正答率（Hit Rate）と擬似語への誤認率（False Alarm Rate）から弁別力指標 $d'$ を算出し、過剰申告傾向を統計的に補正します。
+                <strong>信号検出理論(SDT)によるバイアス補正：</strong> 実在語(30問)に英語の音韻規則に沿った架空の擬似単語(10問)を混ぜて出題します。正答率(Hit Rate)と擬似語への誤認率(False Alarm Rate)から弁別力指標(d-prime)を算出し、過剰申告傾向を統計的に補正します。
               </li>
               <li>
-                <strong>抜打ち意味検証（4択確認）：</strong> 後半フェーズでは、受検者が「知っている」と回答した高難易度語の中から4問を抽出し、実際の意味選択を課すことで「思い込み記憶」を検出・補正します。
+                <strong>抜打ち意味検証(4択確認)：</strong> 後半フェーズでは、受検者が「知っている」と回答した高難易度語の中から4問を抽出し、実際の意味選択を課すことで「思い込み記憶」を検出・補正します。
               </li>
               <li>
                 <strong>コーパス頻度に基づく層化抽出と5領域均等化：</strong> 大規模英語コーパスの頻度データから難易度を定義し、Academic / Business / Literary / Slang / Archaic の5領域が偏りなくサンプリングされるよう制御しています。
@@ -249,16 +222,16 @@
           </div>
 
           <div class="method-block">
-            <h4>3. 測定上の限界（Limitations）</h4>
+            <h4>3. 測定上の限界 (Limitations)</h4>
             <ul>
               <li>
-                <strong>受容語彙（Receptive Vocabulary）への特化：</strong> 本測定は「見て意味が理解できる語彙の広さ」を測るものであり、会話やライティングで能動的に使いこなす「発信語彙（Productive Vocabulary）」や文脈上の微細なニュアンス運用力は直接測定していません。
+                <strong>所要時間と精度：</strong> Yes/No形式の語彙テストで統計的な内的整合性(クロンバックのα係数 0.90以上)を確保しつつ、約2分で完了する現実的なバランスとして全40問構成(実在語30問・擬似語10問)を採用しています。学術研究で用いられる100〜140問規模の語彙テストと比較すると一定の推定誤差(95%信頼区間)が生じるほか、多義語の網羅的な理解度までは測定対象外としています。
               </li>
               <li>
-                <strong>語彙カウント基準（Word Family / Lemma）の特性：</strong> 統計モデルは派生語を1つのグループとみなす「語族（Word Family）」基準で設計されています。辞書の見出し語数（Lemma）基準とは数値の定義が異なるため、結果画面では参考換算値を併記しています。
+                <strong>受容語彙(Receptive Vocabulary)への特化：</strong> 本測定は「見て意味が理解できる語彙の広さ」を測るものであり、会話やライティングで能動的に使いこなす「発信語彙(Productive Vocabulary)」や文脈上の微細なニュアンス運用力は直接測定していません。
               </li>
               <li>
-                <strong>所要時間と精度のトレードオフ：</strong> 約2分で完了する全40問構成を採用しているため、学術研究で用いられる100〜140問規模の語彙テストと比較すると、一定の推定誤差（95%信頼区間）が生じます。また、多義語の網羅的な理解度までは測定対象外としています。
+                <strong>語彙カウント基準(Word Family / Lemma)の特性：</strong> 統計モデルは派生語を1つのグループとみなす「語族(Word Family)」基準で設計されています。辞書の見出し語数(Lemma)基準とは数値の定義が異なるため、結果画面では参考換算値を併記しています。
               </li>
             </ul>
           </div>
