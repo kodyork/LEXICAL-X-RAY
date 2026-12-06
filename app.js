@@ -48,7 +48,14 @@ function resetState() {
     weakWords: [],
     finalVocab: 0,
     ciLow: 0,
-    ciHigh: 0
+    ciHigh: 0,
+    lemmaVocab: 0,
+    reliability: 100,
+    avgRtSec: "0.00",
+    dPrime: "0.00",
+    catScores: { academic: 50, business: 50, literary: 50, slang: 50, archaic: 50 },
+    archetypeTitle: "",
+    topAuthor: null
   };
 }
 
@@ -63,7 +70,6 @@ const screens = {
 
 const elWord = document.getElementById("target-word");
 const elCounter = document.getElementById("question-counter");
-const elLiveBand = document.getElementById("live-band");
 const elProgressFill = document.getElementById("progress-fill");
 const elHeaderStatus = document.getElementById("header-status");
 
@@ -129,13 +135,6 @@ function nextQuestion() {
   elWord.textContent = state.currentItem.word;
   elCounter.textContent = `${String(state.qIndex + 1).padStart(2, "0")} / ${TOTAL_SCAN_QUESTIONS}`;
   elProgressFill.style.width = `${(state.qIndex / TOTAL_SCAN_QUESTIONS) * 100}%`;
-
-  const estApprox = Math.round(thetaToVocab(state.thetaEap) / 100) * 100;
-  const errApprox = Math.round((thetaToVocab(state.thetaEap + 1.96 * state.thetaSd) - thetaToVocab(state.thetaEap - 1.96 * state.thetaSd)) / 200) * 100;
-
-  elLiveBand.textContent = state.qIndex < 4
-    ? "CALIBRATING..."
-    : `EST: ~${estApprox.toLocaleString()} (±${errApprox.toLocaleString()})`;
 
   const pulse = document.getElementById("timer-pulse");
   pulse.style.transition = "none";
@@ -359,22 +358,27 @@ function renderResults() {
   const ciHigh = Math.round(thetaToVocab(Math.min(THETA_MAX, adjustedTheta + 1.96 * state.thetaSd)) / 50) * 50;
   const lemmaVocab = Math.round((trueVocab * 1.75) / 100) * 100;
 
+  const reliability = Math.max(40, Math.round(100 - overclaimCount * 9 - illusionCount * 8 - hesitationCount * 1.5));
+
   state.finalVocab = trueVocab;
   state.ciLow = ciLow;
   state.ciHigh = ciHigh;
+  state.lemmaVocab = lemmaVocab;
+  state.reliability = reliability;
+  state.avgRtSec = (avgRt / 1000).toFixed(2);
+  state.dPrime = dPrime.toFixed(2);
 
   document.getElementById("final-vocab-count").textContent = trueVocab.toLocaleString();
   document.getElementById("ci-range").textContent = `95%信頼区間: ${ciLow.toLocaleString()} 〜 ${ciHigh.toLocaleString()} 語`;
   document.getElementById("lemma-equiv").textContent = `見出し語(Lemma)換算: 約 ${lemmaVocab.toLocaleString()} 語`;
   document.getElementById("cefr-badge").textContent = getCefrLabel(trueVocab);
 
-  document.getElementById("avg-rt").textContent = `${(avgRt / 1000).toFixed(2)}s`;
+  document.getElementById("avg-rt").textContent = `${state.avgRtSec}s`;
   document.getElementById("hesitation-count").textContent = `${hesitationCount}回`;
   document.getElementById("overclaim-count").textContent = `${overclaimCount}回`;
   document.getElementById("illusion-count").textContent = `${illusionCount}回`;
-  document.getElementById("d-prime-val").textContent = dPrime.toFixed(2);
+  document.getElementById("d-prime-val").textContent = state.dPrime;
 
-  const reliability = Math.max(40, Math.round(100 - overclaimCount * 9 - illusionCount * 8 - hesitationCount * 1.5));
   const gradeEl = document.getElementById("honesty-grade");
   gradeEl.textContent = `RELIABILITY: ${reliability}%`;
   gradeEl.className = "grade-tag";
@@ -389,7 +393,7 @@ function renderResults() {
       const illusionNames = state.illusionWords.map(w => `<em>${w.word}</em>`).join(", ");
       details.push(`意味確認での誤認 (<strong>${illusionCount}語: ${illusionNames}</strong>)`);
     }
-    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論(d-prime=${dPrime.toFixed(2)})に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
+    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論(d-prime=${state.dPrime})に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
   }
 
   const catScores = {};
@@ -409,6 +413,7 @@ function renderResults() {
       catScores[cat] = Math.min(98, Math.max(22, Math.round(base + ratio * 45)));
     }
   });
+  state.catScores = catScores;
 
   drawRadarChart(catScores);
   renderArchetype(catScores);
@@ -501,28 +506,51 @@ function renderArchetype(scores) {
   };
 
   const chosen = profiles[topCat];
+  state.archetypeTitle = chosen.title;
   document.getElementById("archetype-title").textContent = chosen.title;
   document.getElementById("archetype-desc").textContent = chosen.desc;
 }
 
-// ===== 作家・作品適合度 =====
+// ===== 作家・作品適合度 (トップ1のみ主役表示 + 他は折りたたみ) =====
 function renderAuthorSync(vocab, scores) {
-  const container = document.getElementById("author-sync-list");
-  container.innerHTML = "";
+  const ranked = AUTHORS_DB.map(author => {
+    const ratio = Math.min(
+      100,
+      Math.round((vocab / author.targetVocab) * 92 + scores[author.favCategory] * 0.08)
+    );
+    return { ...author, ratio };
+  }).sort((a, b) => b.ratio - a.ratio);
 
-  AUTHORS_DB.forEach(author => {
-    const ratio = Math.min(100, Math.round((vocab / author.targetVocab) * 92 + (scores[author.favCategory] * 0.08)));
+  const top = ranked[0];
+  state.topAuthor = top;
+
+  const topContainer = document.getElementById("author-top-match");
+  topContainer.innerHTML = `
+    <div class="top-author-box">
+      <span class="top-author-tag">PRIMARY LITERARY MATCH</span>
+      <div class="top-author-header">
+        <span class="top-author-name">${top.name}</span>
+        <span class="top-author-pct">${top.ratio}%</span>
+      </div>
+      <div class="top-author-work">${top.work}</div>
+      <div class="top-author-bar"><div class="top-author-bar-fill" style="width:${top.ratio}%"></div></div>
+      <div class="top-author-note">${top.note}</div>
+    </div>
+  `;
+
+  const otherContainer = document.getElementById("author-other-list");
+  otherContainer.innerHTML = "";
+  ranked.slice(1).forEach(author => {
     const div = document.createElement("div");
     div.className = "sync-item";
     div.innerHTML = `
       <div class="sync-top">
-        <span>${author.name} <small style="color:#000000;font-weight:400;">(${author.work})</small></span>
-        <span class="sync-pct">${ratio}%</span>
+        <span>${author.name} <small style="font-weight:400;">(${author.work})</small></span>
+        <span>${author.ratio}%</span>
       </div>
-      <div class="sync-bar"><div class="sync-bar-fill" style="width:${ratio}%"></div></div>
-      <div class="sync-note">${author.note}</div>
+      <div class="sync-bar"><div class="sync-bar-fill" style="width:${author.ratio}%"></div></div>
     `;
-    container.appendChild(div);
+    otherContainer.appendChild(div);
   });
 }
 
@@ -581,7 +609,7 @@ function renderWeakWords() {
         <span class="weak-word">${item.word}</span>
         <span class="weak-tag">${item.reason}</span>
       </div>
-      <div class="weak-meaning">${item.meaning || "(コーパス頻度ランク上位語)"}</div>
+      <div class="weak-meaning">${item.meaning || "(未登録)"}</div>
     `;
     listEl.appendChild(div);
   });
@@ -618,6 +646,206 @@ function exportAnkiCsv() {
   URL.revokeObjectURL(url);
 }
 
+// ===== 純白の鑑定書スタイル画像 (PNG) 自動生成 =====
+function downloadCertificatePng() {
+  const width = 1200;
+  const height = 675;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+
+  // 純白背景
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  // 外枠と内枠 (学術鑑定書フレーム)
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 28, width - 56, height - 56);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(36, 36, width - 72, height - 72);
+
+  // ヘッダー帯
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 18px Arial, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("LEXICAL X-RAY  |  CERTIFICATE OF LEXICAL RANGE", 68, 84);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const certId = `LX-${String(state.finalVocab).padStart(5, "0")}-${String(state.reliability).padStart(3, "0")}`;
+  ctx.font = "14px Arial, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`DATE: ${today}   ID: ${certId}`, width - 68, 84);
+
+  // ヘッダー区切り線
+  ctx.beginPath();
+  ctx.moveTo(68, 106);
+  ctx.lineTo(width - 68, 106);
+  ctx.stroke();
+
+  // 左カラム: 推定語彙数と指標
+  ctx.textAlign = "left";
+  ctx.font = "bold 14px Arial, sans-serif";
+  ctx.fillText("ESTIMATED LEXICAL SIZE (WORD FAMILY)", 68, 156);
+
+  ctx.font = "bold 84px Arial, sans-serif";
+  const countText = state.finalVocab.toLocaleString();
+  ctx.fillText(countText, 64, 246);
+
+  const countWidth = ctx.measureText(countText).width;
+  ctx.font = "bold 24px Arial, sans-serif";
+  ctx.fillText("語族", 64 + countWidth + 12, 244);
+
+  // 95%信頼区間とLemma換算
+  ctx.font = "17px Arial, sans-serif";
+  ctx.fillText(
+    `95% Confidence Interval: ${state.ciLow.toLocaleString()} - ${state.ciHigh.toLocaleString()} words`,
+    68,
+    290
+  );
+  ctx.fillText(
+    `Lemma Equivalent: approx. ${state.lemmaVocab.toLocaleString()} words`,
+    68,
+    318
+  );
+
+  // CEFRバッジ (黒塗り白文字)
+  const cefrText = getCefrLabel(state.finalVocab);
+  ctx.font = "bold 15px Arial, sans-serif";
+  const badgeW = ctx.measureText(cefrText).width + 32;
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(68, 344, badgeW, 34);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(cefrText, 84, 366);
+
+  // 監査メトリクス表
+  ctx.fillStyle = "#000000";
+  ctx.beginPath();
+  ctx.moveTo(68, 408);
+  ctx.lineTo(660, 408);
+  ctx.stroke();
+
+  ctx.font = "bold 13px Arial, sans-serif";
+  ctx.fillText("RELIABILITY", 68, 434);
+  ctx.fillText("AVG RESPONSE", 220, 434);
+  ctx.fillText("DISCRIMINATION (d')", 390, 434);
+
+  ctx.font = "bold 22px Arial, sans-serif";
+  ctx.fillText(`${state.reliability}%`, 68, 464);
+  ctx.fillText(`${state.avgRtSec}s`, 220, 464);
+  ctx.fillText(`${state.dPrime}`, 390, 464);
+
+  ctx.beginPath();
+  ctx.moveTo(68, 484);
+  ctx.lineTo(660, 484);
+  ctx.stroke();
+
+  // アーキタイプ & 適合作家トップ1
+  ctx.font = "15px Arial, sans-serif";
+  ctx.fillText(`Profile: ${state.archetypeTitle}`, 68, 520);
+  if (state.topAuthor) {
+    ctx.fillText(
+      `Primary Match: ${state.topAuthor.name} (${state.topAuthor.ratio}%)`,
+      68,
+      548
+    );
+  }
+
+  // 右カラム: 5軸レーダーチャート描画
+  const cx = 925;
+  const cy = 335;
+  const maxR = 135;
+  const radarLabels = [
+    { key: "academic", text: "Academic" },
+    { key: "business", text: "Business" },
+    { key: "slang", text: "Slang" },
+    { key: "archaic", text: "Archaic" },
+    { key: "literary", text: "Literary" }
+  ];
+
+  // 同心五角形グリッド
+  [0.33, 0.66, 1].forEach(scale => {
+    ctx.beginPath();
+    radarLabels.forEach((_, i) => {
+      const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+      const x = cx + Math.cos(angle) * maxR * scale;
+      const y = cy + Math.sin(angle) * maxR * scale;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = scale === 1 ? "#000000" : "#d4d4d4";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // 放射線
+  radarLabels.forEach((_, i) => {
+    const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+    ctx.strokeStyle = "#d4d4d4";
+    ctx.stroke();
+  });
+
+  // データポリゴン
+  ctx.beginPath();
+  radarLabels.forEach((item, i) => {
+    const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+    const r = (state.catScores[item.key] / 100) * maxR;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
+  ctx.fill();
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // ラベル
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 14px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  radarLabels.forEach((item, i) => {
+    const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+    const lx = cx + Math.cos(angle) * (maxR + 30);
+    const ly = cy + Math.sin(angle) * (maxR + 24);
+    ctx.fillText(item.text, lx, ly);
+  });
+
+  // フッター区切り線
+  ctx.beginPath();
+  ctx.moveTo(68, 586);
+  ctx.lineTo(width - 68, 586);
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.font = "12px Arial, sans-serif";
+  ctx.fillText(
+    "Psychometric Assessment via 2PL-IRT Bayesian Estimation & Signal Detection Theory",
+    68,
+    614
+  );
+
+  ctx.textAlign = "right";
+  ctx.fillText("LEXICAL X-RAY", width - 68, 614);
+
+  // PNGダウンロード実行
+  const link = document.createElement("a");
+  link.download = `lexical_xray_certificate_${state.finalVocab}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
 // ===== イベントリスナー =====
 document.getElementById("btn-start").addEventListener("click", startTest);
 document.getElementById("btn-retry").addEventListener("click", startTest);
@@ -625,6 +853,7 @@ document.getElementById("btn-unknown").addEventListener("click", () => handleAns
 document.getElementById("btn-know").addEventListener("click", () => handleAnswer(true));
 document.getElementById("btn-verify-unsure").addEventListener("click", () => handleVerifyAnswer(false, true));
 document.getElementById("btn-export-csv").addEventListener("click", exportAnkiCsv);
+document.getElementById("btn-download-cert").addEventListener("click", downloadCertificatePng);
 
 document.getElementById("link-methodology").addEventListener("click", () => {
   const details = document.getElementById("methodology-details");
