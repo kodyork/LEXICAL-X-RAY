@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LEXICAL X-RAY | 英語脳・語彙レントゲン診断</title>
+  <title>LEXICAL X-RAY v2.0 | 精密英語語彙レントゲン診断</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -16,7 +16,7 @@
       <div class="logo">
         <span class="pulse-dot"></span>
         <span>LEXICAL <strong>X-RAY</strong></span>
-        <span class="badge">v1.0 CAT-ENGINE</span>
+        <span class="badge">v2.0 BAYESIAN-IRT</span>
       </div>
       <div class="status-text" id="header-status">SYSTEM READY</div>
     </header>
@@ -24,49 +24,49 @@
     <!-- 画面1: イントロダクション -->
     <section id="screen-intro" class="screen active">
       <div class="hero-card">
-        <p class="eyebrow">COGNITIVE VOCABULARY DIAGNOSTICS</p>
-        <h1>あなたの英語脳を、<br><span class="accent">90秒</span>で丸裸にする。</h1>
+        <p class="eyebrow">PSYCHOMETRIC VOCABULARY DIAGNOSTICS</p>
+        <h1>あなたの英語脳を、<br><span class="accent">統計と心理測定</span>で丸裸にする。</h1>
         <p class="subtitle">
-          単なる単語数カウントではありません。適応型アルゴリズム（CAT）があなたの回答速度・迷い・<strong>「知ったかぶり」</strong>をミリ秒単位で裏計測し、語彙の出身地と知性シンクロ率を可視化します。
+          項目反応理論（IRT）のベイズ推定と信号検出理論（SDT）を搭載。全40問の適応型スキャンと終盤の<strong>「抜打ち意味検証」</strong>により、知ったかぶりや勘違い記憶を排除した真の語彙サイズと95%信頼区間を算出します。
         </p>
 
         <div class="feature-grid">
           <div class="feature-item">
-            <span class="f-icon">⚡</span>
+            <span class="f-icon">📐</span>
             <div>
-              <strong>反応速度・迷い計測</strong>
-              <p>1.4秒以上の逡巡を「曖昧記憶」として検出</p>
+              <strong>ベイズ推定 IRT エンジン</strong>
+              <p>反応速度を尤度に組み込み、誤差幅（95%信頼区間）まで算出</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="f-icon">🕵️</span>
             <div>
-              <strong>偽単語トラップ搭載</strong>
-              <p>実在しない架空語への反応で見栄っ張り度を補正</p>
+              <strong>擬似単語 &amp; 信号検出理論</strong>
+              <p>架空語10問への反応から見栄っ張りバイアス（d'）を精密補正</p>
             </div>
           </div>
           <div class="feature-item">
-            <span class="f-icon">🌫️</span>
+            <span class="f-icon">🎯</span>
             <div>
-              <strong>霧が晴れる読書体験</strong>
-              <p>あと+2,500語伸びた時の視界をリアルタイム体験</p>
+              <strong>抜打ち4択トラップ</strong>
+              <p>「知っている」と答えた単語を抜き打ちテストし勘違いを暴く</p>
             </div>
           </div>
         </div>
 
         <button id="btn-start" class="btn-primary">
-          <span>X-RAY スキャンを開始する</span>
+          <span>X-RAY 精密スキャンを開始する</span>
           <span class="key-hint">[SPACE]</span>
         </button>
       </div>
     </section>
 
-    <!-- 画面2: テスト実行中 -->
+    <!-- 画面2: PHASE 1 適応型語彙スキャン -->
     <section id="screen-test" class="screen">
       <div class="progress-wrapper">
         <div class="progress-meta">
-          <span id="question-counter">SCAN 01 / 25</span>
-          <span id="live-band">ESTIMATED BAND: CALIBRATING...</span>
+          <span><strong class="phase-tag" id="phase-badge">PHASE 1</strong> <span id="question-counter">SCAN 01 / 40</span></span>
+          <span id="live-band">POSTERIOR BAND: CALIBRATING...</span>
         </div>
         <div class="progress-bar">
           <div class="progress-fill" id="progress-fill"></div>
@@ -96,47 +96,76 @@
       </div>
     </section>
 
-    <!-- 画面3: スキャン解析アニメーション -->
+    <!-- 画面3: PHASE 2 抜打ち意味検証（4択トラップ） -->
+    <section id="screen-verify" class="screen">
+      <div class="verify-banner">
+        <span class="verify-badge">⚠️ PHASE 2: VERIFICATION TRAP（抜打ち意味チェック）</span>
+        <span id="verify-counter" class="mono-sm">CHECK 1 / 4</span>
+      </div>
+
+      <div class="verify-card">
+        <p class="prompt-label">先ほどあなたが<strong>「知っている」</strong>と回答した単語です。正しい意味を選んでください。</p>
+        <div class="verify-target" id="verify-word">WORD</div>
+
+        <div class="verify-options" id="verify-options"></div>
+
+        <button id="btn-verify-unsure" class="btn-unsure">
+          実はうろ覚えだった（正直に申告する）
+        </button>
+      </div>
+    </section>
+
+    <!-- 画面4: スキャン解析アニメーション -->
     <section id="screen-analyzing" class="screen">
       <div class="analyzing-box">
         <div class="spinner"></div>
-        <h2>LEXICAL DNA を解析中...</h2>
+        <h2>POSTERIOR DISTRIBUTION COMPUTING...</h2>
         <ul class="log-list" id="analysis-logs"></ul>
       </div>
     </section>
 
-    <!-- 画面4: 診断結果レポート -->
+    <!-- 画面5: 診断結果レポート -->
     <section id="screen-result" class="screen">
       <!-- スコアカード -->
       <div class="result-hero">
         <div class="score-block">
-          <span class="score-label">TRUE LEXICAL SIZE（補正後推定語彙数）</span>
+          <span class="score-label">TRUE LEXICAL SIZE（Word Family基準）</span>
           <div class="score-number">
             <span id="final-vocab-count">0</span>
-            <span class="unit">語</span>
+            <span class="unit">語族</span>
           </div>
+          <div class="ci-badge" id="ci-range">95%信頼区間: 0 〜 0 語</div>
+          <div class="lemma-sub" id="lemma-equiv">見出し語（Lemma）換算: 約 0 語</div>
           <div class="cefr-badge" id="cefr-badge">CEFR C1</div>
         </div>
 
-        <!-- 嘘発見器レポート -->
+        <!-- 嘘発見器 & 認知バイアスレポート -->
         <div class="lie-detector-box" id="lie-detector-box">
           <div class="ld-header">
-            <span>🕵️ LIE DETECTOR & HESITATION LOG</span>
-            <span id="honesty-grade" class="grade-tag">HONESTY: 100%</span>
+            <span>🕵️ SDT &amp; COGNITIVE BIAS AUDIT</span>
+            <span id="honesty-grade" class="grade-tag">RELIABILITY: 100%</span>
           </div>
           <p id="lie-detector-msg"></p>
-          <div class="metrics-row">
+          <div class="metrics-row metrics-5">
             <div class="metric">
               <span class="m-label">平均反応時間</span>
               <span class="m-val" id="avg-rt">0.00s</span>
             </div>
             <div class="metric">
-              <span class="m-label">迷い検出回数</span>
+              <span class="m-label">迷い検出</span>
               <span class="m-val" id="hesitation-count">0回</span>
             </div>
             <div class="metric">
-              <span class="m-label">知ったかぶり検出</span>
+              <span class="m-label">架空語誤認</span>
               <span class="m-val" id="overclaim-count">0回</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">勘違い記憶</span>
+              <span class="m-val" id="illusion-count">0回</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">弁別力 d'</span>
+              <span class="m-val" id="d-prime-val">0.00</span>
             </div>
           </div>
         </div>
@@ -145,7 +174,7 @@
       <!-- 2カラム: 出身地レーダー & 作家シンクロ -->
       <div class="grid-2col">
         <div class="card">
-          <h3>🧬 語彙の「出身地」プロファイル</h3>
+          <h3>🧬 語彙の「出身地」プロファイル（均等抽出）</h3>
           <div class="radar-container" id="radar-container"></div>
           <div class="archetype-box">
             <span class="archetype-tag">YOUR LEXICAL ARCHETYPE</span>
@@ -180,7 +209,7 @@
         <div class="weak-header">
           <div>
             <h3>🎯 あなたの境界線ワード（成長の伸びしろ）</h3>
-            <p class="fog-sub">テストで「知らない」または「1.4秒以上迷った」単語を自動抽出しました。</p>
+            <p class="fog-sub">「勘違い記憶」「迷い検出」「未習得」と判定された単語を優先順に抽出しました。</p>
           </div>
           <button id="btn-export-csv" class="btn-secondary">📥 Anki用CSVをダウンロード</button>
         </div>
