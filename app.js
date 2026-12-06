@@ -2,7 +2,7 @@
 const TOTAL_SCAN_QUESTIONS = 40; // 実在30問 + 擬似10問
 const PSEUDO_INDICES = new Set([3, 7, 11, 15, 19, 23, 27, 31, 35, 38]); // 10問の擬似語トラップ
 const VERIFY_COUNT = 4; // 抜打ち4択検証の問題数
-const HESITATION_THRESHOLD_MS = 1400; // 1.4秒以上で「迷い」判定
+const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「迷い」判定
 const CATEGORIES = ["academic", "business", "literary", "slang", "archaic"];
 
 // ===== ベイズ推定 IRT グリッド設定（theta: -3.5 〜 +4.0） =====
@@ -144,7 +144,7 @@ function nextQuestion() {
   pulse.style.transition = "none";
   pulse.style.transform = "scaleX(1)";
   requestAnimationFrame(() => {
-    pulse.style.transition = "transform 1.4s linear";
+    pulse.style.transition = "transform 3.5s linear";
     pulse.style.transform = "scaleX(0)";
   });
 
