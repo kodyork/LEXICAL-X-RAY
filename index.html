@@ -1,1 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEXICAL X-RAY | 英語脳・語彙レントゲン診断</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="scanline"></div>
+  <div class="container">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="logo">
+        <span class="pulse-dot"></span>
+        <span>LEXICAL <strong>X-RAY</strong></span>
+        <span class="badge">v1.0 CAT-ENGINE</span>
+      </div>
+      <div class="status-text" id="header-status">SYSTEM READY</div>
+    </header>
 
+    <!-- 画面1: イントロダクション -->
+    <section id="screen-intro" class="screen active">
+      <div class="hero-card">
+        <p class="eyebrow">COGNITIVE VOCABULARY DIAGNOSTICS</p>
+        <h1>あなたの英語脳を、<br><span class="accent">90秒</span>で丸裸にする。</h1>
+        <p class="subtitle">
+          単なる単語数カウントではありません。適応型アルゴリズム（CAT）があなたの回答速度・迷い・<strong>「知ったかぶり」</strong>をミリ秒単位で裏計測し、語彙の出身地と知性シンクロ率を可視化します。
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <span class="f-icon">⚡</span>
+            <div>
+              <strong>反応速度・迷い計測</strong>
+              <p>1.4秒以上の逡巡を「曖昧記憶」として検出</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="f-icon">🕵️</span>
+            <div>
+              <strong>偽単語トラップ搭載</strong>
+              <p>実在しない架空語への反応で見栄っ張り度を補正</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="f-icon">🌫️</span>
+            <div>
+              <strong>霧が晴れる読書体験</strong>
+              <p>あと+2,500語伸びた時の視界をリアルタイム体験</p>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-start" class="btn-primary">
+          <span>X-RAY スキャンを開始する</span>
+          <span class="key-hint">[SPACE]</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 画面2: テスト実行中 -->
+    <section id="screen-test" class="screen">
+      <div class="progress-wrapper">
+        <div class="progress-meta">
+          <span id="question-counter">SCAN 01 / 25</span>
+          <span id="live-band">ESTIMATED BAND: CALIBRATING...</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="word-stage">
+        <div class="reticle-corner tl"></div>
+        <div class="reticle-corner tr"></div>
+        <div class="reticle-corner bl"></div>
+        <div class="reticle-corner br"></div>
+
+        <p class="prompt-label">この英単語の意味が即座にわかりますか？</p>
+        <div class="target-word" id="target-word">LOADING</div>
+        <div class="timer-bar"><div class="timer-pulse" id="timer-pulse"></div></div>
+      </div>
+
+      <div class="action-buttons">
+        <button id="btn-unknown" class="btn-choice btn-no">
+          <span class="choice-main">知らない / 曖昧</span>
+          <span class="key-hint">← キー / A</span>
+        </button>
+        <button id="btn-know" class="btn-choice btn-yes">
+          <span class="choice-main">知っている</span>
+          <span class="key-hint">→ キー / D</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 画面3: スキャン解析アニメーション -->
+    <section id="screen-analyzing" class="screen">
+      <div class="analyzing-box">
+        <div class="spinner"></div>
+        <h2>LEXICAL DNA を解析中...</h2>
+        <ul class="log-list" id="analysis-logs"></ul>
+      </div>
+    </section>
+
+    <!-- 画面4: 診断結果レポート -->
+    <section id="screen-result" class="screen">
+      <!-- スコアカード -->
+      <div class="result-hero">
+        <div class="score-block">
+          <span class="score-label">TRUE LEXICAL SIZE（補正後推定語彙数）</span>
+          <div class="score-number">
+            <span id="final-vocab-count">0</span>
+            <span class="unit">語</span>
+          </div>
+          <div class="cefr-badge" id="cefr-badge">CEFR C1</div>
+        </div>
+
+        <!-- 嘘発見器レポート -->
+        <div class="lie-detector-box" id="lie-detector-box">
+          <div class="ld-header">
+            <span>🕵️ LIE DETECTOR & HESITATION LOG</span>
+            <span id="honesty-grade" class="grade-tag">HONESTY: 100%</span>
+          </div>
+          <p id="lie-detector-msg"></p>
+          <div class="metrics-row">
+            <div class="metric">
+              <span class="m-label">平均反応時間</span>
+              <span class="m-val" id="avg-rt">0.00s</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">迷い検出回数</span>
+              <span class="m-val" id="hesitation-count">0回</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">知ったかぶり検出</span>
+              <span class="m-val" id="overclaim-count">0回</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2カラム: 出身地レーダー & 作家シンクロ -->
+      <div class="grid-2col">
+        <div class="card">
+          <h3>🧬 語彙の「出身地」プロファイル</h3>
+          <div class="radar-container" id="radar-container"></div>
+          <div class="archetype-box">
+            <span class="archetype-tag">YOUR LEXICAL ARCHETYPE</span>
+            <h4 id="archetype-title">-</h4>
+            <p id="archetype-desc">-</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📚 作家・作品との知性シンクロ率</h3>
+          <div id="author-sync-list" class="sync-list"></div>
+        </div>
+      </div>
+
+      <!-- 仕掛け: 霧が晴れる読書体験 -->
+      <div class="card fog-card">
+        <div class="fog-header">
+          <div>
+            <h3>🌫️ 霧が晴れる読書体験（Lexical Fog Simulator）</h3>
+            <p class="fog-sub">現在のあなたの語彙力では、赤枠の単語が「霧」にかかって意味がぼやけます。スライダーで語彙力を伸ばしてみましょう。</p>
+          </div>
+          <div class="slider-control">
+            <label for="vocab-boost-slider">語彙力ブースト: <strong id="boost-val">+0 語</strong></label>
+            <input type="range" id="vocab-boost-slider" min="0" max="4000" step="500" value="0" />
+          </div>
+        </div>
+        <div class="passage-box" id="passage-box"></div>
+      </div>
+
+      <!-- 弱点単語 & アクション -->
+      <div class="card">
+        <div class="weak-header">
+          <div>
+            <h3>🎯 あなたの境界線ワード（成長の伸びしろ）</h3>
+            <p class="fog-sub">テストで「知らない」または「1.4秒以上迷った」単語を自動抽出しました。</p>
+          </div>
+          <button id="btn-export-csv" class="btn-secondary">📥 Anki用CSVをダウンロード</button>
+        </div>
+        <div id="weak-words-list" class="weak-grid"></div>
+      </div>
+
+      <div class="footer-actions">
+        <button id="btn-share" class="btn-primary">📋 診断結果をコピーしてSNSでシェア</button>
+        <button id="btn-retry" class="btn-ghost">もう一度スキャンする</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="vocab-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
