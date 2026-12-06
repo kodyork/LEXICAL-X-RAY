@@ -1,9 +1,11 @@
 // ===== テスト構成定数 =====
 const TOTAL_SCAN_QUESTIONS = 40; // 実在30問 + 擬似10問
 const PSEUDO_INDICES = new Set([3, 7, 11, 15, 19, 23, 27, 31, 35, 38]); // 10問の擬似語トラップ
-const VERIFY_COUNT = 4; // 抜打ち4択検証の問題数
+const VERIFY_COUNT = 6; // 抜打ち4択検証の問題数 (6問で偶然正答率0.024%に抑制)
+const MIN_VALID_RT_MS = 380; // 380ms未満は視覚単語認知の神経処理限界を下回る「高速連打」と判定
 const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「逡巡(迷い)」判定
 const CATEGORIES = ["academic", "business", "literary", "slang", "archaic"];
+const ANCHOR_DIFFICULTIES = [-1.6, -0.6, 0.3, 1.2, 2.1]; // 序盤5問の基準アンカー
 
 // ===== ベイズ推定 IRT グリッド設定 (能力値: -3.5 〜 +4.0) =====
 const THETA_MIN = -3.5;
@@ -28,20 +30,24 @@ function thetaToVocab(theta) {
 let state = {};
 
 function resetState() {
-  const prior = THETA_GRID.map(t => Math.exp(-0.5 * Math.pow(t / 1.2, 2)));
+  const prior = THETA_GRID.map(t => Math.exp(-0.5 * Math.pow(t / 1.15, 2)));
   const sum = prior.reduce((a, b) => a + b, 0);
 
   state = {
     qIndex: 0,
+    realQuestionCount: 0,
     posterior: prior.map(p => p / sum),
     thetaEap: 0.0,
-    thetaSd: 1.2,
+    thetaSd: 1.15,
     usedRealWords: new Set(),
     usedPseudoWords: new Set(),
     categoryCounts: { academic: 0, business: 0, literary: 0, slang: 0, archaic: 0 },
     currentItem: null,
     questionStartTime: 0,
+    verifyStartTime: 0,
     records: [],
+    overclaimedPseudoWords: [],
+    fastGuessCount: 0,
     verifyQueue: [],
     verifyIndex: 0,
     illusionWords: [],
@@ -86,8 +92,9 @@ function startTest() {
   nextQuestion();
 }
 
-// ===== ジャンル均等化 CAT 問題選択 =====
+// ===== フィッシャー情報量に基づく高精度 CAT 問題選択 =====
 function pickNextItem() {
+  // 擬似語トラップの出題
   if (PSEUDO_INDICES.has(state.qIndex)) {
     const candidates = PSEUDO_WORDS.filter(w => !state.usedPseudoWords.has(w));
     const word = candidates[Math.floor(Math.random() * candidates.length)];
@@ -95,27 +102,46 @@ function pickNextItem() {
     return { word, isPseudo: true, b: state.thetaEap, a: 1.2, category: "pseudo" };
   }
 
+  // 5領域の均等サンプリング制御
   const minCatCount = Math.min(...Object.values(state.categoryCounts));
   const underSampledCats = new Set(
     CATEGORIES.filter(c => state.categoryCounts[c] === minCatCount)
   );
 
+  // 序盤5問はアンカー難易度、6問目以降は現在の推定能力値(thetaEap)をターゲットにする
+  const isAnchorPhase = state.realQuestionCount < ANCHOR_DIFFICULTIES.length;
+  const targetB = isAnchorPhase
+    ? ANCHOR_DIFFICULTIES[state.realQuestionCount]
+    : state.thetaEap;
+
   const unused = VOCAB_DB.filter(item => !state.usedRealWords.has(item.word));
+
   unused.sort((itemA, itemB) => {
     const bA = itemA.b !== undefined ? itemA.b : levelToB(itemA.level);
     const bB = itemB.b !== undefined ? itemB.b : levelToB(itemB.level);
+    const aA = itemA.a || 1.45;
+    const aB = itemB.a || 1.45;
 
-    const catBonusA = underSampledCats.has(itemA.category) ? -0.45 : 0;
-    const catBonusB = underSampledCats.has(itemB.category) ? -0.45 : 0;
+    // 2PL-IRT フィッシャー情報量 I(theta) = a^2 * P * (1 - P)
+    const pA = 1 / (1 + Math.exp(-aA * (targetB - bA)));
+    const pB = 1 / (1 + Math.exp(-aB * (targetB - bB)));
+    const infoA = aA * aA * pA * (1 - pA);
+    const infoB = aB * aB * pB * (1 - pB);
 
-    const scoreA = Math.abs(bA - state.thetaEap) + catBonusA + Math.random() * 0.35;
-    const scoreB = Math.abs(bB - state.thetaEap) + catBonusB + Math.random() * 0.35;
-    return scoreA - scoreB;
+    const catBonusA = underSampledCats.has(itemA.category) ? 0.35 : 0;
+    const catBonusB = underSampledCats.has(itemB.category) ? 0.35 : 0;
+
+    // 乱数ノイズは0.05以下に抑え、測定ごとのブレを防止
+    const utilityA = infoA + catBonusA - Math.abs(bA - targetB) * 0.25 + Math.random() * 0.05;
+    const utilityB = infoB + catBonusB - Math.abs(bB - targetB) * 0.25 + Math.random() * 0.05;
+
+    return utilityB - utilityA; // 情報量(utility)が高い順
   });
 
   const chosen = unused[0];
   state.usedRealWords.add(chosen.word);
   state.categoryCounts[chosen.category] = (state.categoryCounts[chosen.category] || 0) + 1;
+  state.realQuestionCount++;
 
   return {
     ...chosen,
@@ -175,27 +201,46 @@ function updateBayesianPosterior(a, b, responseScore) {
   state.thetaSd = Math.sqrt(variance);
 }
 
-// ===== 回答ハンドラ =====
+// ===== 回答ハンドラ (最小反応時間380ms・擬似語誤認の厳格監査) =====
 function handleAnswer(knows) {
   if (!screens.test.classList.contains("active") || !state.currentItem) return;
 
   const rt = performance.now() - state.questionStartTime;
+  const isFastGuess = rt < MIN_VALID_RT_MS;
   const isHesitant = rt >= HESITATION_THRESHOLD_MS;
   const item = state.currentItem;
+
+  if (isFastGuess) {
+    state.fastGuessCount++;
+  }
 
   state.records.push({
     ...item,
     knows,
     rt,
+    isFastGuess,
     isHesitant
   });
 
-  if (!item.isPseudo) {
+  if (item.isPseudo) {
+    // 存在しない単語を「知っている」と答えた場合、誤認リストへ記録
     if (knows) {
-      const responseScore = isHesitant ? 0.68 : 1.0;
-      updateBayesianPosterior(item.a, item.b, responseScore);
-      if (isHesitant) {
-        state.weakWords.push({ ...item, priority: 2, reason: `逡巡 (${(rt / 1000).toFixed(2)}s)` });
+      state.overclaimedPseudoWords.push(item.word);
+    }
+  } else {
+    if (knows) {
+      if (isFastGuess) {
+        // 380ms未満の高速連打は読解未完了とみなし、習得として加算しない
+        updateBayesianPosterior(item.a, item.b, 0.0);
+      } else {
+        // 難易度が高い単語を極端に速く(550ms未満)答えた場合は確信度をやや減衰
+        const isSuspiciouslyFast = item.b > 1.0 && rt < 550;
+        const responseScore = isHesitant ? 0.65 : (isSuspiciouslyFast ? 0.75 : 1.0);
+        updateBayesianPosterior(item.a, item.b, responseScore);
+
+        if (isHesitant) {
+          state.weakWords.push({ ...item, priority: 2, reason: `逡巡 (${(rt / 1000).toFixed(2)}s)` });
+        }
       }
     } else {
       updateBayesianPosterior(item.a, item.b, 0.0);
@@ -207,13 +252,14 @@ function handleAnswer(knows) {
   nextQuestion();
 }
 
-// ===== PHASE 2: 抜打ち意味検証(4択確認) =====
+// ===== PHASE 2: 抜打ち意味検証(6問・4択確認) =====
 function startVerificationPhase() {
+  // 高速連打を除いた有効な「知っている」回答の中から高難易度語を抽出
   const knownCandidates = state.records
-    .filter(r => !r.isPseudo && r.knows && r.meaning)
+    .filter(r => !r.isPseudo && r.knows && !r.isFastGuess && r.meaning)
     .sort((a, b) => b.b - a.b);
 
-  const pool = knownCandidates.slice(0, Math.min(10, knownCandidates.length));
+  const pool = knownCandidates.slice(0, Math.min(12, knownCandidates.length));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -263,16 +309,27 @@ function renderVerifyQuestion() {
     btn.onclick = () => handleVerifyAnswer(opt.isCorrect, false);
     optContainer.appendChild(btn);
   });
+
+  state.verifyStartTime = performance.now();
 }
 
 function handleVerifyAnswer(isCorrect, admittedUnsure) {
   const target = state.verifyQueue[state.verifyIndex];
+  const verifyRt = performance.now() - state.verifyStartTime;
+  const isVerifyFastGuess = !admittedUnsure && verifyRt < MIN_VALID_RT_MS;
 
-  if (!isCorrect) {
-    const reason = admittedUnsure ? "自己申告 (曖昧)" : "意味誤認";
+  if (isVerifyFastGuess) {
+    state.fastGuessCount++;
+  }
+
+  if (!isCorrect || isVerifyFastGuess) {
+    const reason = admittedUnsure
+      ? "自己申告 (曖昧)"
+      : (isVerifyFastGuess ? "高速連打無効" : "意味誤認");
     state.illusionWords.push({ ...target, admittedUnsure });
     state.weakWords.unshift({ ...target, priority: 1, isIllusion: true, reason });
-    updateBayesianPosterior(target.a, target.b, 0.0);
+    // 不正解時は事前分布へ強い下方修正をかける
+    updateBayesianPosterior(target.a * 1.4, target.b, 0.0);
   }
 
   state.verifyIndex++;
@@ -312,8 +369,8 @@ function finishTest() {
 
   const logs = [
     "2PL-IRT 事後確率分布を積分計算中...",
-    "擬似単語の応答比率から信号検出感度(d-prime)を算出中...",
-    "意味確認の検証結果をスコアへ反映中...",
+    "擬似単語の応答比率および認知処理時間(RT)を監査中...",
+    "抜打ち意味検証の正答率から過剰申告バイアスを補正中...",
     "95%信頼区間および5領域プロファイルを生成中..."
   ];
 
@@ -340,25 +397,48 @@ function renderResults() {
   const realRecords = state.records.filter(r => !r.isPseudo);
   const pseudoRecords = state.records.filter(r => r.isPseudo);
 
-  const hitRate = realRecords.filter(r => r.knows).length / realRecords.length;
-  const overclaimCount = pseudoRecords.filter(r => r.knows).length;
+  const validKnownCount = realRecords.filter(r => r.knows && !r.isFastGuess).length;
+  const hitRate = validKnownCount / realRecords.length;
+
+  const overclaimCount = state.overclaimedPseudoWords.length;
   const faRate = overclaimCount / pseudoRecords.length;
 
   const illusionCount = state.illusionWords.length;
-  const hesitationCount = realRecords.filter(r => r.knows && r.isHesitant).length;
+  const hesitationCount = realRecords.filter(r => r.knows && !r.isFastGuess && r.isHesitant).length;
   const avgRt = state.records.reduce((acc, r) => acc + r.rt, 0) / state.records.length;
 
+  // 信号検出理論 弁別力指標 d'
   const dPrime = Math.max(0, normInv(hitRate) - normInv(faRate));
 
-  const biasPenaltyTheta = overclaimCount * 0.22 + illusionCount * 0.15;
-  const adjustedTheta = Math.max(THETA_MIN, state.thetaEap - biasPenaltyTheta);
+  // Huibregtseらの推測補正率 (False Alarm率と検証失敗率に応じた真の習得比率)
+  const sdtCorrectionFactor = faRate >= 1 ? 0 : Math.max(0, (1 - faRate));
+  const verifyTotal = state.verifyQueue.length;
+  const verifyPassRate = verifyTotal > 0 ? (verifyTotal - illusionCount) / verifyTotal : 1.0;
+
+  // 厳格化したバイアスペナルティ (擬似語誤認・意味誤認・高速連打を強力に減点)
+  const pseudoPenalty = overclaimCount * 0.55;
+  const illusionPenalty = illusionCount * 0.42;
+  const fastGuessPenalty = state.fastGuessCount * 0.30;
+
+  let adjustedTheta = state.thetaEap - pseudoPenalty - illusionPenalty - fastGuessPenalty;
+
+  // 擬似語誤認が3割以上、または検証テストの正答率が35%未満の場合は当てずっぽう判定として上限を強く制限
+  if (faRate >= 0.3 || (verifyTotal >= 4 && verifyPassRate < 0.35)) {
+    adjustedTheta = Math.min(adjustedTheta, -0.8 - (1 - sdtCorrectionFactor) * 1.5);
+  }
+  adjustedTheta = Math.max(THETA_MIN, adjustedTheta);
 
   const trueVocab = Math.round(thetaToVocab(adjustedTheta) / 50) * 50;
   const ciLow = Math.round(thetaToVocab(Math.max(THETA_MIN, adjustedTheta - 1.96 * state.thetaSd)) / 50) * 50;
   const ciHigh = Math.round(thetaToVocab(Math.min(THETA_MAX, adjustedTheta + 1.96 * state.thetaSd)) / 50) * 50;
   const lemmaVocab = Math.round((trueVocab * 1.75) / 100) * 100;
 
-  const reliability = Math.max(40, Math.round(100 - overclaimCount * 9 - illusionCount * 8 - hesitationCount * 1.5));
+  const rawReliability = 100
+    - overclaimCount * 14
+    - illusionCount * 12
+    - state.fastGuessCount * 8
+    - hesitationCount * 1.5;
+  const reliability = Math.max(0, Math.round(rawReliability));
 
   state.finalVocab = trueVocab;
   state.ciLow = ciLow;
@@ -380,20 +460,26 @@ function renderResults() {
   document.getElementById("d-prime-val").textContent = state.dPrime;
 
   const gradeEl = document.getElementById("honesty-grade");
-  gradeEl.textContent = `RELIABILITY: ${reliability}%`;
+  gradeEl.textContent = reliability < 50 ? `LOW RELIABILITY: ${reliability}%` : `RELIABILITY: ${reliability}%`;
   gradeEl.className = "grade-tag";
 
   const ldMsg = document.getElementById("lie-detector-msg");
-  if (overclaimCount === 0 && illusionCount === 0) {
-    ldMsg.innerHTML = `高い応答一貫性が確認されました。<strong>擬似単語10問をすべて正しく識別し、意味確認テストも全問通過</strong>しています。自己評価と実際の語彙知識が一致しています。`;
+  if (overclaimCount === 0 && illusionCount === 0 && state.fastGuessCount === 0) {
+    ldMsg.innerHTML = `高い応答一貫性が確認されました。<strong>存在しない擬似単語10問をすべて正しく見抜き、意味確認テスト(6問)も全問通過</strong>しています。自己評価と実際の語彙知識が一致しています。`;
   } else {
     const details = [];
-    if (overclaimCount > 0) details.push(`擬似単語の誤認 (<strong>${overclaimCount}回</strong>)`);
+    if (overclaimCount > 0) {
+      const pseudoList = state.overclaimedPseudoWords.map(w => `<em>${w}</em>`).join(", ");
+      details.push(`存在しない擬似単語の誤認 (<strong>${overclaimCount}回: ${pseudoList}</strong>)`);
+    }
     if (illusionCount > 0) {
       const illusionNames = state.illusionWords.map(w => `<em>${w.word}</em>`).join(", ");
       details.push(`意味確認での誤認 (<strong>${illusionCount}語: ${illusionNames}</strong>)`);
     }
-    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論(d-prime=${state.dPrime})に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
+    if (state.fastGuessCount > 0) {
+      details.push(`最小認知処理時間(0.38秒)未満の高速連打 (<strong>${state.fastGuessCount}回</strong>)`);
+    }
+    ldMsg.innerHTML = `応答監査により、${details.join("、および")}が検出されました。信号検出理論(d-prime=${state.dPrime})と推測補正モデルに基づき、過剰申告および未読連打の影響を差し引いた厳格値を算出しています。`;
   }
 
   const catScores = {};
@@ -403,14 +489,14 @@ function renderResults() {
       catScores[cat] = 50;
     } else {
       const weightedHits = items.reduce((sum, item) => {
-        if (!item.knows) return sum;
+        if (!item.knows || item.isFastGuess) return sum;
         const wasIllusion = state.illusionWords.some(iw => iw.word === item.word);
         if (wasIllusion) return sum;
         return sum + (item.isHesitant ? 0.7 : 1.0);
       }, 0);
       const ratio = weightedHits / items.length;
       const base = (trueVocab / 32000) * 55;
-      catScores[cat] = Math.min(98, Math.max(22, Math.round(base + ratio * 45)));
+      catScores[cat] = Math.min(98, Math.max(15, Math.round(base + ratio * 45)));
     }
   });
   state.catScores = catScores;
@@ -655,18 +741,15 @@ function downloadCertificatePng() {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
 
-  // 純白背景
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 
-  // 外枠と内枠 (学術鑑定書フレーム)
   ctx.strokeStyle = "#000000";
   ctx.lineWidth = 2;
   ctx.strokeRect(28, 28, width - 56, height - 56);
   ctx.lineWidth = 1;
   ctx.strokeRect(36, 36, width - 72, height - 72);
 
-  // ヘッダー帯
   ctx.fillStyle = "#000000";
   ctx.font = "bold 18px Arial, sans-serif";
   ctx.textAlign = "left";
@@ -678,13 +761,11 @@ function downloadCertificatePng() {
   ctx.textAlign = "right";
   ctx.fillText(`DATE: ${today}   ID: ${certId}`, width - 68, 84);
 
-  // ヘッダー区切り線
   ctx.beginPath();
   ctx.moveTo(68, 106);
   ctx.lineTo(width - 68, 106);
   ctx.stroke();
 
-  // 左カラム: 推定語彙数と指標
   ctx.textAlign = "left";
   ctx.font = "bold 14px Arial, sans-serif";
   ctx.fillText("ESTIMATED LEXICAL SIZE (WORD FAMILY)", 68, 156);
@@ -697,7 +778,6 @@ function downloadCertificatePng() {
   ctx.font = "bold 24px Arial, sans-serif";
   ctx.fillText("語族", 64 + countWidth + 12, 244);
 
-  // 95%信頼区間とLemma換算
   ctx.font = "17px Arial, sans-serif";
   ctx.fillText(
     `95% Confidence Interval: ${state.ciLow.toLocaleString()} - ${state.ciHigh.toLocaleString()} words`,
@@ -710,7 +790,6 @@ function downloadCertificatePng() {
     318
   );
 
-  // CEFRバッジ (黒塗り白文字)
   const cefrText = getCefrLabel(state.finalVocab);
   ctx.font = "bold 15px Arial, sans-serif";
   const badgeW = ctx.measureText(cefrText).width + 32;
@@ -719,7 +798,6 @@ function downloadCertificatePng() {
   ctx.fillStyle = "#ffffff";
   ctx.fillText(cefrText, 84, 366);
 
-  // 監査メトリクス表
   ctx.fillStyle = "#000000";
   ctx.beginPath();
   ctx.moveTo(68, 408);
@@ -741,7 +819,6 @@ function downloadCertificatePng() {
   ctx.lineTo(660, 484);
   ctx.stroke();
 
-  // アーキタイプ & 適合作家トップ1
   ctx.font = "15px Arial, sans-serif";
   ctx.fillText(`Profile: ${state.archetypeTitle}`, 68, 520);
   if (state.topAuthor) {
@@ -752,7 +829,6 @@ function downloadCertificatePng() {
     );
   }
 
-  // 右カラム: 5軸レーダーチャート描画
   const cx = 925;
   const cy = 335;
   const maxR = 135;
@@ -764,7 +840,6 @@ function downloadCertificatePng() {
     { key: "literary", text: "Literary" }
   ];
 
-  // 同心五角形グリッド
   [0.33, 0.66, 1].forEach(scale => {
     ctx.beginPath();
     radarLabels.forEach((_, i) => {
@@ -780,7 +855,6 @@ function downloadCertificatePng() {
     ctx.stroke();
   });
 
-  // 放射線
   radarLabels.forEach((_, i) => {
     const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
     ctx.beginPath();
@@ -790,7 +864,6 @@ function downloadCertificatePng() {
     ctx.stroke();
   });
 
-  // データポリゴン
   ctx.beginPath();
   radarLabels.forEach((item, i) => {
     const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
@@ -807,7 +880,6 @@ function downloadCertificatePng() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // ラベル
   ctx.fillStyle = "#000000";
   ctx.font = "bold 14px Arial, sans-serif";
   ctx.textAlign = "center";
@@ -819,7 +891,6 @@ function downloadCertificatePng() {
     ctx.fillText(item.text, lx, ly);
   });
 
-  // フッター区切り線
   ctx.beginPath();
   ctx.moveTo(68, 586);
   ctx.lineTo(width - 68, 586);
@@ -839,7 +910,6 @@ function downloadCertificatePng() {
   ctx.textAlign = "right";
   ctx.fillText("LEXICAL X-RAY", width - 68, 614);
 
-  // PNGダウンロード実行
   const link = document.createElement("a");
   link.download = `lexical_xray_certificate_${state.finalVocab}.png`;
   link.href = canvas.toDataURL("image/png");
