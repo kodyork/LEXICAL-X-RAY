@@ -1,31 +1,33 @@
 import json
 import random
 import re
+import urllib.request
 from wordfreq import top_n_list, zipf_frequency
 
 # ==========================================
-# LEXICAL X-RAY v2.0 大規模単語DB自動生成スクリプト
-# コーパス頻度上位35,000語から層化抽出し、IRTパラメータ・カテゴリ・架空語を付与
+# LEXICAL X-RAY 大規模単語DB自動生成スクリプト
+# 英語コーパス頻度データ + EJDict-hand 英和辞書を自動結合 (全3,000語日本語訳付き)
 # ==========================================
 
-TARGET_REAL_WORDS = 3000   # 生成する実在単語数
-TARGET_PSEUDO_WORDS = 400  # 生成する架空単語数
+TARGET_REAL_WORDS = 3000
+TARGET_PSEUDO_WORDS = 400
 OUTPUT_FILE = "vocab-data.js"
 
-# 形態素ヒューリスティックによるジャンル分類ルール
+EJDICT_SINGLE_URL = "https://raw.githubusercontent.com/kujirahand/EJDict/master/src/ejdic-hand-utf8.txt"
+EJDICT_SPLIT_URL_FMT = "https://raw.githubusercontent.com/kujirahand/EJDict/master/src/{}.txt"
+
 ACADEMIC_SUFFIXES = ("logy", "metry", "nomy", "ism", "ist", "tion", "sion", "ity", "ous", "ive", "ic", "al")
 BUSINESS_KEYWORDS = ("corp", "fin", "tax", "fund", "marg", "equity", "audit", "asset", "trade", "risk", "scale", "lever", "amort")
 LITERARY_SUFFIXES = ("esque", "ful", "less", "ness", "ly", "ent", "ant", "some")
 ARCHAIC_PREFIXES = ("for", "be", "hither", "thither", "whither", "ere", "afore", "gain")
 
-# 手動でリッチな日本語訳・例文を保持したいコア単語（抜打ち4択検証でも優先使用される）
 CURATED_MEANINGS = {
     "improve": ("改善する、向上させる", "We need to improve our workflow."),
     "accurate": ("正確な、的確な", "The data must be completely accurate."),
     "negotiate": ("交渉する", "She will negotiate the contract terms."),
     "reluctant": ("気が進まない、渋る", "He was reluctant to admit his mistake."),
     "hypothesis": ("仮説", "We tested the hypothesis in the lab."),
-    "leverage": ("てこ入れする、有効活用する", "We can leverage AI to automate tasks."),
+    "leverage": ("有効活用する、てこ入れする", "We can leverage AI to automate tasks."),
     "ambiguous": ("曖昧な、多義的な", "The wording of the law is ambiguous."),
     "scrutinize": ("綿密に調べる、精査する", "Auditors will scrutinize every receipt."),
     "plausible": ("もっともらしい、妥当な", "Her explanation sounds quite plausible."),
@@ -37,20 +39,68 @@ CURATED_MEANINGS = {
     "sycophant": ("おべっか使い、追従者", "The CEO surrounded himself with sycophants."),
     "juxtapose": ("並置する、対比させる", "The exhibition juxtaposes modern and classic art."),
     "esoteric": ("難解な、一部の人しか理解できない", "They debated esoteric philosophical theories."),
-    "obfuscate": ("（意図的に）曖昧にする、煙に巻く", "Jargon is often used to obfuscate the truth."),
+    "obfuscate": ("曖昧にする、煙に巻く", "Jargon is often used to obfuscate the truth."),
     "cacophony": ("不協和音、耳障りな騒音", "A cacophony of car horns filled the street."),
     "perspicacious": ("洞察力の鋭い、明敏な", "Her perspicacious analysis impressed the board."),
     "hegemony": ("覇権、主導権", "The company maintained its market hegemony."),
     "sanguine": ("楽観的な、血色の良い", "Analysts remain sanguine about Q4 growth."),
     "pusillanimous": ("臆病な、気の小さい", "A pusillanimous refusal to take responsibility."),
     "recalcitrant": ("反抗的な、手に負えない", "A recalcitrant faction blocked the reform."),
-    "fungible": ("代替可能な（通貨・資産等）", "Oil and gold are fungible commodities."),
-    "pulchritude": ("（身体的・芸術的な）美しさ", "Critics praised the pulchritude of the poem."),
+    "fungible": ("代替可能な (通貨・資産等)", "Oil and gold are fungible commodities."),
+    "pulchritude": ("美しさ (身体的・芸術的)", "Critics praised the pulchritude of the poem."),
     "apotheosis": ("神格化、極致、最高峰", "The symphony was the apotheosis of his career."),
     "epistemology": ("認識論", "Epistemology examines the nature of knowledge."),
     "lugubrious": ("大げさに悲しげな、陰気な", "He wore a lugubrious expression all evening."),
     "crepuscular": ("薄明の、黄昏の", "Owls are predominantly crepuscular hunters.")
 }
+
+
+def clean_meaning(raw_text: str) -> str:
+    """辞書テキストからUI表示や4択に適した簡潔な日本語訳を抽出"""
+    # 全角括弧を半角に統一し、余分な発音記号や注釈を整理
+    text = raw_text.replace("（", "(").replace("）", ")")
+    parts = [p.strip() for p in re.split(r"[/;]", text) if p.strip()]
+    selected = []
+    for p in parts:
+        # 参照矢印(=word)だけの項目はスキップ
+        if p.startswith("="):
+            continue
+        selected.append(p)
+        if len(selected) >= 2:
+            break
+    result = "、".join(selected) if selected else text
+    if len(result) > 36:
+        result = result[:35] + "..."
+    return result
+
+
+def load_ejdict() -> dict:
+    """GitHub上のパブリックドメイン英和辞書(EJDict-hand)を取得"""
+    dictionary = {}
+    print("Downloading EJDict-hand Japanese dictionary...")
+    try:
+        req = urllib.request.urlopen(EJDICT_SINGLE_URL, timeout=20)
+        lines = req.read().decode("utf-8", errors="ignore").splitlines()
+    except Exception:
+        print("Fallback to alphabetical split files...")
+        lines = []
+        for ch in "abcdefghijklmnopqrstuvwxyz":
+            url = EJDICT_SPLIT_URL_FMT.format(ch)
+            req = urllib.request.urlopen(url, timeout=15)
+            lines.extend(req.read().decode("utf-8", errors="ignore").splitlines())
+
+    for line in lines:
+        if "\t" not in line:
+            continue
+        head, body = line.split("\t", 1)
+        word = head.strip().lower()
+        if re.match(r"^[a-z]{4,16}$", word) and word not in dictionary:
+            cleaned = clean_meaning(body)
+            if cleaned and not cleaned.startswith("="):
+                dictionary[word] = cleaned
+
+    print(f"Loaded {len(dictionary)} Japanese definitions.")
+    return dictionary
 
 
 def classify_category(word: str, idx: int) -> str:
@@ -70,7 +120,6 @@ def classify_category(word: str, idx: int) -> str:
 
 
 def generate_pseudo_words(real_word_set: set, count: int) -> list:
-    """英語の音素配列規則（フォノタクティクス）に従い、実在しない架空語を生成"""
     onsets = ["bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "sc", "scr", "sl", "sn", "sp", "spl", "str", "sw", "thw", "tr", "tw", "v", "z", "qu"]
     nuclei = ["a", "e", "i", "o", "u", "ai", "ea", "oa", "oo", "ou"]
     codas = ["mp", "nd", "nk", "nt", "rb", "rd", "rk", "rl", "rm", "rn", "rp", "rt", "sk", "sp", "st", "b", "d", "g", "k", "l", "m", "n", "p", "t"]
@@ -86,16 +135,19 @@ def generate_pseudo_words(real_word_set: set, count: int) -> list:
 
 
 def build():
-    print("Fetching English corpus frequency list (top 40,000)...")
-    raw_words = top_n_list("en", 40000)
+    ejdict = load_ejdict()
+    print("Fetching English corpus frequency list (top 50,000)...")
+    raw_words = top_n_list("en", 50000)
 
-    # アルファベット小文字のみ・4文字以上・一般的な屈折語尾(単純な複数形等)を軽く除外
     filtered = []
     seen_stems = set()
     for rank, w in enumerate(raw_words, start=1):
         if rank < 250:
-            continue  # 超基礎語（the, is, have等）は除外
+            continue
         if not re.match(r"^[a-z]{4,16}$", w):
+            continue
+        # 日本語訳が存在する単語のみを採用し、未翻訳表示をゼロにする
+        if w not in ejdict and w not in CURATED_MEANINGS:
             continue
         stem = w[:6] if len(w) > 7 else w
         if stem in seen_stems:
@@ -103,35 +155,36 @@ def build():
         seen_stems.add(stem)
         filtered.append((rank, w))
 
-    print(f"Filtered candidate pool: {len(filtered)} words.")
+    print(f"Filtered translated candidate pool: {len(filtered)} words.")
 
-    # 35,000語帯まで均等に層化抽出（Strata Sampling）
     step = max(1, len(filtered) // TARGET_REAL_WORDS)
     sampled = [filtered[i] for i in range(0, len(filtered), step)][:TARGET_REAL_WORDS]
 
     vocab_entries = []
     for idx, (rank, word) in enumerate(sampled):
-        # ランク (250 〜 35,000) を Level (1〜12) と IRT難易度 b (-3.2 〜 +3.4) にマッピング
-        norm_pos = idx / max(1, len(sampled) - 1)  # 0.0 〜 1.0
+        norm_pos = idx / max(1, len(sampled) - 1)
         level = min(12, max(1, int(norm_pos * 12) + 1))
         b_val = round(-3.2 + norm_pos * 6.6, 3)
         a_val = round(1.35 + (idx % 5) * 0.08, 2)
         cat = classify_category(word, idx)
 
-        meaning, example = CURATED_MEANINGS.get(word, ("", ""))
+        if word in CURATED_MEANINGS:
+            meaning, example = CURATED_MEANINGS[word]
+        else:
+            meaning, example = ejdict[word], ""
+
         entry = {
             "word": word,
             "level": level,
             "b": b_val,
             "a": a_val,
-            "category": cat
+            "category": cat,
+            "meaning": meaning
         }
-        if meaning:
-            entry["meaning"] = meaning
+        if example:
             entry["example"] = example
         vocab_entries.append(entry)
 
-    # 手動キュレーション語がサンプリングから漏れていたら強制追加（抜打ち4択検証の品質保証）
     existing_words = {e["word"] for e in vocab_entries}
     for cw, (meaning, example) in CURATED_MEANINGS.items():
         if cw not in existing_words:
@@ -151,7 +204,6 @@ def build():
     real_word_set = set(raw_words)
     pseudo_words = generate_pseudo_words(real_word_set, TARGET_PSEUDO_WORDS)
 
-    # 既存の AUTHORS_DB と READING_PASSAGES を維持しつつ JS ファイルを書き出し
     static_tail = """
 const AUTHORS_DB = [
   {
@@ -235,12 +287,12 @@ const READING_PASSAGES = [
 """
 
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        f.write("// Auto-generated by build_vocab_db.py\n")
+        f.write("// Auto-generated by build_vocab_db.py (with EJDict-hand)\n")
         f.write(f"const VOCAB_DB = {json.dumps(vocab_entries, ensure_ascii=False)};\n\n")
         f.write(f"const PSEUDO_WORDS = {json.dumps(pseudo_words, ensure_ascii=False)};\n")
         f.write(static_tail)
 
-    print(f"Done! Generated {OUTPUT_FILE} with {len(vocab_entries)} real words and {len(pseudo_words)} pseudo words.")
+    print(f"Done! Generated {OUTPUT_FILE} with {len(vocab_entries)} translated words and {len(pseudo_words)} pseudo words.")
 
 
 if __name__ == "__main__":
