@@ -2,7 +2,7 @@
 const TOTAL_SCAN_QUESTIONS = 40; // 実在30問 + 擬似10問
 const PSEUDO_INDICES = new Set([3, 7, 11, 15, 19, 23, 27, 31, 35, 38]); // 10問の擬似語トラップ
 const VERIFY_COUNT = 4; // 抜打ち4択検証の問題数
-const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「迷い」判定
+const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「逡巡（迷い）」判定
 const CATEGORIES = ["academic", "business", "literary", "slang", "archaic"];
 
 // ===== ベイズ推定 IRT グリッド設定（theta: -3.5 〜 +4.0） =====
@@ -15,10 +15,10 @@ const THETA_GRID = Array.from({ length: THETA_STEPS }, (_, i) =>
 
 // レベル(1〜12)をIRT難易度パラメータ b に変換
 function levelToB(level) {
-  return -3.2 + (level - 1) * 0.6; // L1=-3.2, L6=-0.2, L12=+3.4
+  return -3.2 + (level - 1) * 0.6;
 }
 
-// 能力値 theta を Word Family 語彙数へ非線形変換（ロジスティック成長曲線）
+// 能力値 theta を Word Family 語彙数へ非線形変換
 function thetaToVocab(theta) {
   const vocab = 38000 / (1 + Math.exp(-0.85 * (theta - 1.35)));
   return Math.max(500, Math.round(vocab));
@@ -28,7 +28,6 @@ function thetaToVocab(theta) {
 let state = {};
 
 function resetState() {
-  // 事前分布: N(0, 1.2^2)
   const prior = THETA_GRID.map(t => Math.exp(-0.5 * Math.pow(t / 1.2, 2)));
   const sum = prior.reduce((a, b) => a + b, 0);
 
@@ -45,7 +44,7 @@ function resetState() {
     records: [],
     verifyQueue: [],
     verifyIndex: 0,
-    illusionWords: [], // 抜打ち4択で間違えた「勘違い記憶」
+    illusionWords: [],
     weakWords: [],
     finalVocab: 0,
     ciLow: 0,
@@ -76,7 +75,7 @@ function showScreen(name) {
 // ===== テスト開始 =====
 function startTest() {
   resetState();
-  elHeaderStatus.textContent = "PHASE 1: IRT ADAPTIVE SCAN...";
+  elHeaderStatus.textContent = "SCANNING";
   showScreen("test");
   nextQuestion();
 }
@@ -90,7 +89,6 @@ function pickNextItem() {
     return { word, isPseudo: true, b: state.thetaEap, a: 1.2, category: "pseudo" };
   }
 
-  // 出題数が最も少ないジャンルを優先し、レーダーチャートの偏りを防ぐ
   const minCatCount = Math.min(...Object.values(state.categoryCounts));
   const underSampledCats = new Set(
     CATEGORIES.filter(c => state.categoryCounts[c] === minCatCount)
@@ -101,7 +99,6 @@ function pickNextItem() {
     const bA = itemA.b !== undefined ? itemA.b : levelToB(itemA.level);
     const bB = itemB.b !== undefined ? itemB.b : levelToB(itemB.level);
 
-    // 現在の事後期待値 thetaEap に近い問題を優先 + 未サンプリングジャンルにボーナス
     const catBonusA = underSampledCats.has(itemA.category) ? -0.45 : 0;
     const catBonusB = underSampledCats.has(itemB.category) ? -0.45 : 0;
 
@@ -130,14 +127,14 @@ function nextQuestion() {
 
   state.currentItem = pickNextItem();
   elWord.textContent = state.currentItem.word;
-  elCounter.textContent = `SCAN ${String(state.qIndex + 1).padStart(2, "0")} / ${TOTAL_SCAN_QUESTIONS}`;
+  elCounter.textContent = `${String(state.qIndex + 1).padStart(2, "0")} / ${TOTAL_SCAN_QUESTIONS}`;
   elProgressFill.style.width = `${(state.qIndex / TOTAL_SCAN_QUESTIONS) * 100}%`;
 
   const estApprox = Math.round(thetaToVocab(state.thetaEap) / 100) * 100;
   const errApprox = Math.round((thetaToVocab(state.thetaEap + 1.96 * state.thetaSd) - thetaToVocab(state.thetaEap - 1.96 * state.thetaSd)) / 200) * 100;
 
   elLiveBand.textContent = state.qIndex < 4
-    ? "POSTERIOR BAND: CALIBRATING..."
+    ? "CALIBRATING..."
     : `EST: ~${estApprox.toLocaleString()} (±${errApprox.toLocaleString()})`;
 
   const pulse = document.getElementById("timer-pulse");
@@ -153,7 +150,6 @@ function nextQuestion() {
 
 // ===== 2PL-IRT 連続値ベイズ事後分布更新 =====
 function updateBayesianPosterior(a, b, responseScore) {
-  // responseScore: 即答正解=1.0, 迷い正解=0.68, 不正解=0.0
   let norm = 0;
   const updated = THETA_GRID.map((theta, idx) => {
     const p = 1 / (1 + Math.exp(-a * (theta - b)));
@@ -166,7 +162,6 @@ function updateBayesianPosterior(a, b, responseScore) {
 
   state.posterior = updated.map(p => p / norm);
 
-  // 事後期待値 (EAP) と事後標準偏差 (PSD) を再計算
   let eap = 0;
   THETA_GRID.forEach((theta, idx) => {
     eap += theta * state.posterior[idx];
@@ -201,11 +196,11 @@ function handleAnswer(knows) {
       const responseScore = isHesitant ? 0.68 : 1.0;
       updateBayesianPosterior(item.a, item.b, responseScore);
       if (isHesitant) {
-        state.weakWords.push({ ...item, priority: 2, reason: `迷い検出 (${(rt / 1000).toFixed(2)}s)` });
+        state.weakWords.push({ ...item, priority: 2, reason: `逡巡 (${(rt / 1000).toFixed(2)}s)` });
       }
     } else {
       updateBayesianPosterior(item.a, item.b, 0.0);
-      state.weakWords.push({ ...item, priority: 3, reason: "未習得ワード" });
+      state.weakWords.push({ ...item, priority: 3, reason: "未習得" });
     }
   }
 
@@ -213,14 +208,12 @@ function handleAnswer(knows) {
   nextQuestion();
 }
 
-// ===== PHASE 2: 抜打ち意味検証（4択トラップ） =====
+// ===== PHASE 2: 抜打ち意味検証（4択確認） =====
 function startVerificationPhase() {
-  // 「知っている」と回答し、かつ日本語訳(meaning)を持つ単語から難易度の高いものを最大4問抽出
   const knownCandidates = state.records
     .filter(r => !r.isPseudo && r.knows && r.meaning)
     .sort((a, b) => b.b - a.b);
 
-  // 上位からランダム性を持たせて最大4問選ぶ
   const pool = knownCandidates.slice(0, Math.min(10, knownCandidates.length));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -235,7 +228,7 @@ function startVerificationPhase() {
     return;
   }
 
-  elHeaderStatus.textContent = "PHASE 2: VERIFICATION TRAP...";
+  elHeaderStatus.textContent = "VERIFICATION";
   showScreen("verify");
   renderVerifyQuestion();
 }
@@ -247,10 +240,9 @@ function renderVerifyQuestion() {
   }
 
   const target = state.verifyQueue[state.verifyIndex];
-  document.getElementById("verify-counter").textContent = `CHECK ${state.verifyIndex + 1} / ${state.verifyQueue.length}`;
+  document.getElementById("verify-counter").textContent = `${state.verifyIndex + 1} / ${state.verifyQueue.length}`;
   document.getElementById("verify-word").textContent = target.word;
 
-  // ダミー選択肢を3つ生成（意味が重複しないように抽出）
   const distractors = VOCAB_DB
     .filter(w => w.word !== target.word && w.meaning && w.meaning !== target.meaning)
     .sort(() => Math.random() - 0.5)
@@ -278,11 +270,9 @@ function handleVerifyAnswer(isCorrect, admittedUnsure) {
   const target = state.verifyQueue[state.verifyIndex];
 
   if (!isCorrect) {
-    const reason = admittedUnsure ? "自己申告で曖昧判明" : "勘違い記憶（意味誤認）";
+    const reason = admittedUnsure ? "自己申告（曖昧）" : "意味誤認";
     state.illusionWords.push({ ...target, admittedUnsure });
     state.weakWords.unshift({ ...target, priority: 1, isIllusion: true, reason });
-
-    // 勘違い記憶が発覚したため、事後分布を厳しく下方更新
     updateBayesianPosterior(target.a, target.b, 0.0);
   }
 
@@ -293,7 +283,6 @@ function handleVerifyAnswer(isCorrect, admittedUnsure) {
 // ===== 逆標準正規累積分布関数（信号検出理論 d' 計算用） =====
 function normInv(p) {
   const clamped = Math.min(0.98, Math.max(0.02, p));
-  // Beasley-Springer-Moro 近似
   const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
   const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
   const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
@@ -319,14 +308,14 @@ function normInv(p) {
 
 // ===== 解析演出 =====
 function finishTest() {
-  elHeaderStatus.textContent = "COMPUTING BAYESIAN POSTERIOR...";
+  elHeaderStatus.textContent = "COMPUTING";
   showScreen("analyzing");
 
   const logs = [
-    "> 40問の応答ベクトルから2PL-IRT事後確率分布を積分中...",
-    "> 擬似単語10問のFalse Alarm率から信号検出感度 d' を算出中...",
-    "> 抜打ち4択トラップの勘違い記憶ペナルティを適用中...",
-    "> 95%信頼区間（信用区間）および5軸均等プロファイルを生成中..."
+    "2PL-IRT 事後確率分布を積分計算中...",
+    "擬似単語の応答比率から信号検出感度 d' を算出中...",
+    "意味確認の検証結果をスコアへ反映中...",
+    "95%信頼区間および5領域プロファイルを生成中..."
   ];
 
   const logEl = document.getElementById("analysis-logs");
@@ -337,14 +326,14 @@ function finishTest() {
       const li = document.createElement("li");
       li.textContent = line;
       logEl.appendChild(li);
-    }, idx * 350);
+    }, idx * 320);
   });
 
   setTimeout(() => {
     renderResults();
-    elHeaderStatus.textContent = "DIAGNOSIS COMPLETE";
+    elHeaderStatus.textContent = "COMPLETE";
     showScreen("result");
-  }, 1600);
+  }, 1500);
 }
 
 // ===== 診断結果レンダリング =====
@@ -360,10 +349,8 @@ function renderResults() {
   const hesitationCount = realRecords.filter(r => r.knows && r.isHesitant).length;
   const avgRt = state.records.reduce((acc, r) => acc + r.rt, 0) / state.records.length;
 
-  // 信号検出理論の弁別力 d'
   const dPrime = Math.max(0, normInv(hitRate) - normInv(faRate));
 
-  // Ghentスコア的バイアス補正：架空語誤認1回につき theta -0.22、抜打ち誤答1回につき -0.15
   const biasPenaltyTheta = overclaimCount * 0.22 + illusionCount * 0.15;
   const adjustedTheta = Math.max(THETA_MIN, state.thetaEap - biasPenaltyTheta);
 
@@ -376,13 +363,11 @@ function renderResults() {
   state.ciLow = ciLow;
   state.ciHigh = ciHigh;
 
-  // スコア・信頼区間・CEFR表示
   document.getElementById("final-vocab-count").textContent = trueVocab.toLocaleString();
   document.getElementById("ci-range").textContent = `95%信頼区間: ${ciLow.toLocaleString()} 〜 ${ciHigh.toLocaleString()} 語`;
   document.getElementById("lemma-equiv").textContent = `見出し語（Lemma）換算: 約 ${lemmaVocab.toLocaleString()} 語`;
   document.getElementById("cefr-badge").textContent = getCefrLabel(trueVocab);
 
-  // 監査ログ表示
   document.getElementById("avg-rt").textContent = `${(avgRt / 1000).toFixed(2)}s`;
   document.getElementById("hesitation-count").textContent = `${hesitationCount}回`;
   document.getElementById("overclaim-count").textContent = `${overclaimCount}回`;
@@ -396,25 +381,23 @@ function renderResults() {
 
   const ldMsg = document.getElementById("lie-detector-msg");
   if (overclaimCount === 0 && illusionCount === 0) {
-    ldMsg.innerHTML = `極めて高い測定信頼度です。<strong>架空単語10問をすべて見抜き、抜打ち4択検証も全問突破</strong>しました。あなたの自己認識と実際の語彙知識は完全に一致しています。`;
+    ldMsg.innerHTML = `高い応答一貫性が確認されました。<strong>擬似単語10問をすべて正しく識別し、意味確認テストも全問通過</strong>しています。自己評価と実際の語彙知識が一致しています。`;
   } else {
     const details = [];
-    if (overclaimCount > 0) details.push(`架空語を<strong>${overclaimCount}回誤認</strong>`);
+    if (overclaimCount > 0) details.push(`擬似単語の誤認（<strong>${overclaimCount}回</strong>）`);
     if (illusionCount > 0) {
       const illusionNames = state.illusionWords.map(w => `<em>${w.word}</em>`).join(", ");
-      details.push(`抜打ち検証で<strong>${illusionCount}語の勘違い（${illusionNames}）</strong>を検出`);
+      details.push(`意味確認での誤認（<strong>${illusionCount}語: ${illusionNames}</strong>）`);
     }
-    ldMsg.innerHTML = `⚠️ 認知バイアス監査により、${details.join("・")}しました。信号検出理論（d'=${dPrime.toFixed(2)}）に基づき、見かけのスコアから過剰申告分を厳密に下方補正しています。`;
+    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論（d'=${dPrime.toFixed(2)}）に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
   }
 
-  // 均等抽出された5軸プロファイル計算
   const catScores = {};
   CATEGORIES.forEach(cat => {
     const items = realRecords.filter(r => r.category === cat);
     if (items.length === 0) {
       catScores[cat] = 50;
     } else {
-      // 各ジャンル内での正答難易度加重スコア
       const weightedHits = items.reduce((sum, item) => {
         if (!item.knows) return sum;
         const wasIllusion = state.illusionWords.some(iw => iw.word === item.word);
@@ -439,10 +422,10 @@ function getCefrLabel(vocab) {
   if (vocab < 5000) return "CEFR B1 (自立段階)";
   if (vocab < 9000) return "CEFR B2 (実務・準上級)";
   if (vocab < 15500) return "CEFR C1 (上級・プロフェッショナル)";
-  return "CEFR C2 (ネイティブ上位・熟達者)";
+  return "CEFR C2 (熟達者・ネイティブ上位層)";
 }
 
-// ===== SVGレーダーチャート描画 =====
+// ===== SVGレーダーチャート描画（白背景・Arial対応） =====
 function drawRadarChart(scores) {
   const labels = [
     { key: "academic", text: "Academic" },
@@ -455,7 +438,7 @@ function drawRadarChart(scores) {
   const size = 250;
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = 82;
+  const maxR = 80;
 
   let gridSvg = "";
   [0.33, 0.66, 1].forEach(scale => {
@@ -463,7 +446,7 @@ function drawRadarChart(scores) {
       const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
       return `${cx + Math.cos(angle) * maxR * scale},${cy + Math.sin(angle) * maxR * scale}`;
     }).join(" ");
-    gridSvg += `<polygon points="${pts}" fill="none" stroke="#1e2d47" stroke-width="1"/>`;
+    gridSvg += `<polygon points="${pts}" fill="none" stroke="#e5e7eb" stroke-width="1"/>`;
   });
 
   const dataPts = labels.map((item, i) => {
@@ -477,43 +460,43 @@ function drawRadarChart(scores) {
     const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
     const lx = cx + Math.cos(angle) * (maxR + 24);
     const ly = cy + Math.sin(angle) * (maxR + 18);
-    labelSvg += `<text x="${lx}" y="${ly}" fill="#8496b0" font-size="11" font-family="JetBrains Mono" text-anchor="middle" dominant-baseline="middle">${item.text}</text>`;
+    labelSvg += `<text x="${lx}" y="${ly}" fill="#374151" font-size="11" font-family="Arial, sans-serif" text-anchor="middle" dominant-baseline="middle">${item.text}</text>`;
   });
 
   document.getElementById("radar-container").innerHTML = `
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
       ${gridSvg}
-      <polygon points="${dataPts}" fill="rgba(0, 240, 255, 0.22)" stroke="#00f0ff" stroke-width="2"/>
+      <polygon points="${dataPts}" fill="rgba(30, 58, 138, 0.14)" stroke="#1e3a8a" stroke-width="2"/>
       ${labelSvg}
     </svg>
   `;
 }
 
-// ===== 語彙の出身地アーキタイプ判定 =====
+// ===== 語彙領域アーキタイプ判定 =====
 function renderArchetype(scores) {
   const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
   const topCat = sorted[0][0];
 
   const profiles = {
     academic: {
-      title: "「オックスフォードの書斎に籠もる研究者」タイプ",
-      desc: "ラテン語・ギリシャ語由来の硬質な学術語彙に強い知性派。論文や専門書を読みこなす力に長けています。"
+      title: "学術・研究型（Academic Focus）",
+      desc: "ラテン語・ギリシャ語由来の抽象度の高い学術語彙に強みがあります。論文や専門書を読み解く基礎体力に優れています。"
     },
     business: {
-      title: "「グローバル戦略会議のネゴシエーター」タイプ",
-      desc: "意思決定やリスク管理に関わる実務語彙の反応速度が抜群。現代のビジネス現場で即戦力となる語彙構成です。"
+      title: "実務・戦略型（Business & Operations）",
+      desc: "意思決定やリスク管理に関わる実務語彙への反応が迅速です。現代のビジネス文書や会議で即戦力となる語彙構成です。"
     },
     literary: {
-      title: "「情景を味わう文芸の旅人」タイプ",
-      desc: "感情の機微や風景を描写する豊かな形容詞・文学表現を多数保有。原書小説の行間を楽しむ素養があります。"
+      title: "文芸・表現型（Literary & Nuance）",
+      desc: "感情の機微や情景を描写する形容詞・文学表現を豊富に保有しています。原書小説の行間や比喩を楽しむ素養があります。"
     },
     slang: {
-      title: "「Netflix字幕なし完走のストリート通」タイプ",
-      desc: "教科書には載っていない生きた口語や最新スラングへの感度が非常に高く、ネイティブとの距離を縮めるのが得意です。"
+      title: "口語・実践型（Colloquial & Contemporary）",
+      desc: "現代の日常会話やメディアで使われる自然な口語表現への感度が高く、実践的なコミュニケーションに強い語彙構成です。"
     },
     archaic: {
-      title: "「時空を超える古典・歴史マニア」タイプ",
-      desc: "現代では稀な古風表現や格調高い語彙までカバー。シェイクスピアや歴史文献のニュアンスを嗅ぎ分ける稀有な脳です。"
+      title: "古典・歴史型（Classical & Historical）",
+      desc: "現代では使用頻度の低い古風な表現や格調高い語彙までカバーしています。古典文学や歴史文献の読解に適性があります。"
     }
   };
 
@@ -522,7 +505,7 @@ function renderArchetype(scores) {
   document.getElementById("archetype-desc").textContent = chosen.desc;
 }
 
-// ===== 作家・作品シンクロ率 =====
+// ===== 作家・作品適合度 =====
 function renderAuthorSync(vocab, scores) {
   const container = document.getElementById("author-sync-list");
   container.innerHTML = "";
@@ -543,7 +526,7 @@ function renderAuthorSync(vocab, scores) {
   });
 }
 
-// ===== 霧が晴れる読書体験 =====
+// ===== 語彙拡張シミュレーション =====
 function setupFogSimulator(vocab) {
   const passageObj = READING_PASSAGES.find(p => vocab >= p.minVocab && vocab <= p.maxVocab) || READING_PASSAGES[0];
   const slider = document.getElementById("vocab-boost-slider");
@@ -559,7 +542,7 @@ function setupFogSimulator(vocab) {
       const isCleared = boost >= seg.boostNeeded;
       return isCleared
         ? `<span class="fog-word cleared">${seg.text}<span class="fog-gloss">(${seg.meaning})</span></span>`
-        : `<span class="fog-word" title="スライダーを +${seg.boostNeeded}語 以上にすると霧が晴れます">${seg.text}</span>`;
+        : `<span class="fog-word" title="スライダーを +${seg.boostNeeded}語 以上にすると表示されます">${seg.text}</span>`;
     }).join("");
   }
 
@@ -572,7 +555,7 @@ function setupFogSimulator(vocab) {
   };
 }
 
-// ===== 弱点単語リスト & Anki CSV出力 =====
+// ===== 境界線ワード & Anki CSV出力 =====
 function renderWeakWords() {
   const listEl = document.getElementById("weak-words-list");
   listEl.innerHTML = "";
@@ -586,7 +569,7 @@ function renderWeakWords() {
 
   const items = Array.from(uniqueMap.values()).slice(0, 12);
   if (items.length === 0) {
-    listEl.innerHTML = `<p style="color:var(--muted);font-size:0.9rem;">素晴らしい！勘違い記憶も迷いもほとんど検出されませんでした。</p>`;
+    listEl.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;">該当する境界線ワードは検出されませんでした。</p>`;
     return;
   }
 
@@ -611,7 +594,7 @@ function exportAnkiCsv() {
   });
   const items = Array.from(uniqueMap.values());
   if (items.length === 0) {
-    alert("エクスポートする境界線ワードがありません。");
+    alert("エクスポートする単語がありません。");
     return;
   }
 
@@ -621,7 +604,7 @@ function exportAnkiCsv() {
       `"${i.word}"`,
       `"${i.meaning || ""}"`,
       `"${i.example || ""}"`,
-      `"LexicalXRay_${i.category}_${i.isIllusion ? "Illusion" : "Target"}"`
+      `"LexicalXRay_${i.category}_${i.isIllusion ? "Verification" : "Target"}"`
     ]);
   });
 
@@ -630,7 +613,7 @@ function exportAnkiCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `lexical_xray_v2_weak_words_${state.finalVocab}.csv`;
+  a.download = `lexical_xray_words_${state.finalVocab}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -643,11 +626,16 @@ document.getElementById("btn-know").addEventListener("click", () => handleAnswer
 document.getElementById("btn-verify-unsure").addEventListener("click", () => handleVerifyAnswer(false, true));
 document.getElementById("btn-export-csv").addEventListener("click", exportAnkiCsv);
 
+document.getElementById("link-methodology").addEventListener("click", () => {
+  const details = document.getElementById("methodology-details");
+  if (details) details.open = true;
+});
+
 document.getElementById("btn-share").addEventListener("click", () => {
   const archetype = document.getElementById("archetype-title").textContent;
-  const text = `【LEXICAL X-RAY v2.0 英語語彙レントゲン診断】\n推定語彙数：${state.finalVocab.toLocaleString()}語族（95%信頼区間: ${state.ciLow.toLocaleString()}〜${state.ciHigh.toLocaleString()}語）\n判定：${getCefrLabel(state.finalVocab)}\nタイプ：${archetype}\n#LexicalXRay #英語学習`;
+  const text = `【LEXICAL X-RAY 英語語彙サイズ診断】\n推定語彙数：${state.finalVocab.toLocaleString()}語族（95%信頼区間: ${state.ciLow.toLocaleString()}〜${state.ciHigh.toLocaleString()}語）\n判定：${getCefrLabel(state.finalVocab)}\n傾向：${archetype}\n#LexicalXRay #英語学習`;
   navigator.clipboard.writeText(text).then(() => {
-    alert("診断結果をクリップボードにコピーしました！");
+    alert("診断結果をクリップボードにコピーしました。");
   });
 });
 
