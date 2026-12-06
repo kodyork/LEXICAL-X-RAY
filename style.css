@@ -120,8 +120,8 @@ h1 {
   background: #000000;
   color: #ffffff;
   border: 1px solid #000000;
-  padding: 15px 48px;
-  font-size: 1.05rem;
+  padding: 15px 40px;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -155,7 +155,6 @@ h1 {
 
 .phase-tag {
   color: var(--text);
-  margin-right: 6px;
 }
 
 .progress-bar {
@@ -484,20 +483,101 @@ h1 {
 .archetype-box h4 { margin: 4px 0; font-size: 0.96rem; color: var(--text); }
 .archetype-box p { font-size: 0.84rem; color: var(--text); }
 
-.sync-list { display: flex; flex-direction: column; }
+/* Top 1 Author Match */
+.author-card-wrapper {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.top-author-box {
+  border: 1px solid #000000;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.top-author-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.top-author-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.top-author-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.top-author-pct {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.top-author-work {
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+
+.top-author-bar {
+  height: 4px;
+  background: var(--border);
+  margin-bottom: 12px;
+}
+
+.top-author-bar-fill {
+  height: 100%;
+  background: #000000;
+}
+
+.top-author-note {
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.other-authors-details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.other-authors-details summary {
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.other-authors-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.other-authors-details summary::after {
+  content: " +";
+}
+
+.other-authors-details[open] summary::after {
+  content: " -";
+}
+
+.sync-list { display: flex; flex-direction: column; margin-top: 10px; }
 .sync-item {
   background: #ffffff;
   border-bottom: 1px solid var(--border);
-  padding: 14px 0;
+  padding: 10px 0;
 }
-.sync-item:first-child { padding-top: 2px; }
-.sync-item:last-child { border-bottom: none; padding-bottom: 2px; }
+.sync-item:last-child { border-bottom: none; padding-bottom: 0; }
 
-.sync-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.88rem; margin-bottom: 6px; color: var(--text); }
-.sync-pct { color: var(--text); }
-.sync-bar { height: 3px; background: var(--border); overflow: hidden; margin-bottom: 6px; }
+.sync-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.84rem; margin-bottom: 4px; color: var(--text); }
+.sync-bar { height: 2px; background: var(--border); overflow: hidden; }
 .sync-bar-fill { height: 100%; background: #000000; }
-.sync-note { font-size: 0.78rem; color: var(--text); }
 
 /* Fog Simulator */
 .fog-card { margin-bottom: 20px; }
@@ -612,6 +692,8 @@ h1 {
   color: var(--text);
   border: 1px solid var(--border-strong);
   padding: 14px 24px;
+  font-size: 0.95rem;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
