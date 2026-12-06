@@ -62,11 +62,11 @@
       </div>
     </section>
 
-    <!-- 画面3: PHASE 2 抜打ち意味検証(4択確認) -->
+    <!-- 画面3: PHASE 2 抜打ち意味検証(6問) -->
     <section id="screen-verify" class="screen">
       <div class="verify-banner">
         <span class="verify-badge">PHASE 2 : VERIFICATION CHECK (意味確認)</span>
-        <span id="verify-counter" class="mono-sm">1 / 4</span>
+        <span id="verify-counter" class="mono-sm">1 / 6</span>
       </div>
 
       <div class="verify-card">
@@ -212,13 +212,13 @@
             <h4>2. 採用している学術的・技術的アプローチ</h4>
             <ul>
               <li>
-                <strong>項目反応理論(IRT)とベイズ推定：</strong> 2パラメータ・ロジスティックモデル(2PL-IRT)に基づき、1問ごとの正誤と反応速度から受検者の語彙能力水準の事後確率分布をリアルタイムに積分計算(EAP推定)しています。単なる点推定ではなく、統計的な誤差幅を示す<strong>95%信頼区間</strong>を算出します。
+                <strong>項目反応理論(IRT)とベイズ推定：</strong> 2パラメータ・ロジスティックモデル(2PL-IRT)に基づき、フィッシャー情報量を最大化する適応型出題(CAT)と事後確率分布のリアルタイム積分計算(EAP推定)を実行しています。
               </li>
               <li>
-                <strong>信号検出理論(SDT)によるバイアス補正：</strong> 実在語(30問)に英語の音韻規則に沿った架空の擬似単語(10問)を混ぜて出題します。正答率(Hit Rate)と擬似語への誤認率(False Alarm Rate)から弁別力指標(d-prime)を算出し、過剰申告傾向を統計的に補正します。
+                <strong>信号検出理論(SDT)と最小認知処理時間の監査：</strong> 実在語(30問)に英語の音韻規則に沿った架空の擬似単語(10問)を混ぜ、弁別力指標(d-prime)および推測補正モデルから過剰申告を統計的に補正します。また、人間の視覚単語認知の限界である380ms未満の高速連打は無効回答として除外・減点します。
               </li>
               <li>
-                <strong>抜打ち意味検証(4択確認)：</strong> 後半フェーズでは、受検者が「知っている」と回答した高難易度語の中から4問を抽出し、実際の意味選択を課すことで「思い込み記憶」を検出・補正します。
+                <strong>抜打ち意味検証(6問の4択確認)：</strong> 後半フェーズでは、受検者が「知っている」と回答した高難易度語の中から6問を抽出し、実際の意味選択を課すことで「思い込み記憶」を検出・補正します。
               </li>
               <li>
                 <strong>コーパス頻度に基づく層化抽出と5領域均等化：</strong> 大規模英語コーパスの頻度データから難易度を定義し、Academic / Business / Literary / Slang / Archaic の5領域が偏りなくサンプリングされるよう制御しています。
