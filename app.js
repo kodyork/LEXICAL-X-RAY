@@ -377,7 +377,7 @@ function renderResults() {
   const reliability = Math.max(40, Math.round(100 - overclaimCount * 9 - illusionCount * 8 - hesitationCount * 1.5));
   const gradeEl = document.getElementById("honesty-grade");
   gradeEl.textContent = `RELIABILITY: ${reliability}%`;
-  gradeEl.className = (overclaimCount > 0 || illusionCount > 0) ? "grade-tag warn" : "grade-tag";
+  gradeEl.className = "grade-tag";
 
   const ldMsg = document.getElementById("lie-detector-msg");
   if (overclaimCount === 0 && illusionCount === 0) {
@@ -425,7 +425,7 @@ function getCefrLabel(vocab) {
   return "CEFR C2 (熟達者・ネイティブ上位層)";
 }
 
-// ===== SVGレーダーチャート描画 (白背景・黒文字・Arial統一) =====
+// ===== SVGレーダーチャート描画 (白背景・黒線画・Arial統一) =====
 function drawRadarChart(scores) {
   const labels = [
     { key: "academic", text: "Academic" },
@@ -446,7 +446,7 @@ function drawRadarChart(scores) {
       const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
       return `${cx + Math.cos(angle) * maxR * scale},${cy + Math.sin(angle) * maxR * scale}`;
     }).join(" ");
-    gridSvg += `<polygon points="${pts}" fill="none" stroke="#e5e7eb" stroke-width="1"/>`;
+    gridSvg += `<polygon points="${pts}" fill="none" stroke="#d4d4d4" stroke-width="1"/>`;
   });
 
   const dataPts = labels.map((item, i) => {
@@ -466,7 +466,7 @@ function drawRadarChart(scores) {
   document.getElementById("radar-container").innerHTML = `
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
       ${gridSvg}
-      <polygon points="${dataPts}" fill="rgba(30, 58, 138, 0.14)" stroke="#1e3a8a" stroke-width="2"/>
+      <polygon points="${dataPts}" fill="rgba(0, 0, 0, 0.08)" stroke="#000000" stroke-width="1.5"/>
       ${labelSvg}
     </svg>
   `;
