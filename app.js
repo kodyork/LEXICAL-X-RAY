@@ -2,10 +2,10 @@
 const TOTAL_SCAN_QUESTIONS = 40; // 実在30問 + 擬似10問
 const PSEUDO_INDICES = new Set([3, 7, 11, 15, 19, 23, 27, 31, 35, 38]); // 10問の擬似語トラップ
 const VERIFY_COUNT = 4; // 抜打ち4択検証の問題数
-const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「逡巡（迷い）」判定
+const HESITATION_THRESHOLD_MS = 3500; // 3.5秒以上で「逡巡(迷い)」判定
 const CATEGORIES = ["academic", "business", "literary", "slang", "archaic"];
 
-// ===== ベイズ推定 IRT グリッド設定（theta: -3.5 〜 +4.0） =====
+// ===== ベイズ推定 IRT グリッド設定 (能力値: -3.5 〜 +4.0) =====
 const THETA_MIN = -3.5;
 const THETA_MAX = 4.0;
 const THETA_STEPS = 151;
@@ -208,7 +208,7 @@ function handleAnswer(knows) {
   nextQuestion();
 }
 
-// ===== PHASE 2: 抜打ち意味検証（4択確認） =====
+// ===== PHASE 2: 抜打ち意味検証(4択確認) =====
 function startVerificationPhase() {
   const knownCandidates = state.records
     .filter(r => !r.isPseudo && r.knows && r.meaning)
@@ -270,7 +270,7 @@ function handleVerifyAnswer(isCorrect, admittedUnsure) {
   const target = state.verifyQueue[state.verifyIndex];
 
   if (!isCorrect) {
-    const reason = admittedUnsure ? "自己申告（曖昧）" : "意味誤認";
+    const reason = admittedUnsure ? "自己申告 (曖昧)" : "意味誤認";
     state.illusionWords.push({ ...target, admittedUnsure });
     state.weakWords.unshift({ ...target, priority: 1, isIllusion: true, reason });
     updateBayesianPosterior(target.a, target.b, 0.0);
@@ -280,7 +280,7 @@ function handleVerifyAnswer(isCorrect, admittedUnsure) {
   renderVerifyQuestion();
 }
 
-// ===== 逆標準正規累積分布関数（信号検出理論 d' 計算用） =====
+// ===== 逆標準正規累積分布関数(信号検出理論 弁別力指標計算用) =====
 function normInv(p) {
   const clamped = Math.min(0.98, Math.max(0.02, p));
   const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
@@ -313,7 +313,7 @@ function finishTest() {
 
   const logs = [
     "2PL-IRT 事後確率分布を積分計算中...",
-    "擬似単語の応答比率から信号検出感度 d' を算出中...",
+    "擬似単語の応答比率から信号検出感度(d-prime)を算出中...",
     "意味確認の検証結果をスコアへ反映中...",
     "95%信頼区間および5領域プロファイルを生成中..."
   ];
@@ -365,7 +365,7 @@ function renderResults() {
 
   document.getElementById("final-vocab-count").textContent = trueVocab.toLocaleString();
   document.getElementById("ci-range").textContent = `95%信頼区間: ${ciLow.toLocaleString()} 〜 ${ciHigh.toLocaleString()} 語`;
-  document.getElementById("lemma-equiv").textContent = `見出し語（Lemma）換算: 約 ${lemmaVocab.toLocaleString()} 語`;
+  document.getElementById("lemma-equiv").textContent = `見出し語(Lemma)換算: 約 ${lemmaVocab.toLocaleString()} 語`;
   document.getElementById("cefr-badge").textContent = getCefrLabel(trueVocab);
 
   document.getElementById("avg-rt").textContent = `${(avgRt / 1000).toFixed(2)}s`;
@@ -384,12 +384,12 @@ function renderResults() {
     ldMsg.innerHTML = `高い応答一貫性が確認されました。<strong>擬似単語10問をすべて正しく識別し、意味確認テストも全問通過</strong>しています。自己評価と実際の語彙知識が一致しています。`;
   } else {
     const details = [];
-    if (overclaimCount > 0) details.push(`擬似単語の誤認（<strong>${overclaimCount}回</strong>）`);
+    if (overclaimCount > 0) details.push(`擬似単語の誤認 (<strong>${overclaimCount}回</strong>)`);
     if (illusionCount > 0) {
       const illusionNames = state.illusionWords.map(w => `<em>${w.word}</em>`).join(", ");
-      details.push(`意味確認での誤認（<strong>${illusionCount}語: ${illusionNames}</strong>）`);
+      details.push(`意味確認での誤認 (<strong>${illusionCount}語: ${illusionNames}</strong>)`);
     }
-    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論（d'=${dPrime.toFixed(2)}）に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
+    ldMsg.innerHTML = `応答監査により、${details.join("および")}が検出されました。信号検出理論(d-prime=${dPrime.toFixed(2)})に基づき、過剰申告バイアスの影響を補正した数値を算出しています。`;
   }
 
   const catScores = {};
@@ -425,7 +425,7 @@ function getCefrLabel(vocab) {
   return "CEFR C2 (熟達者・ネイティブ上位層)";
 }
 
-// ===== SVGレーダーチャート描画（白背景・Arial対応） =====
+// ===== SVGレーダーチャート描画 (白背景・黒文字・Arial統一) =====
 function drawRadarChart(scores) {
   const labels = [
     { key: "academic", text: "Academic" },
@@ -460,7 +460,7 @@ function drawRadarChart(scores) {
     const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
     const lx = cx + Math.cos(angle) * (maxR + 24);
     const ly = cy + Math.sin(angle) * (maxR + 18);
-    labelSvg += `<text x="${lx}" y="${ly}" fill="#374151" font-size="11" font-family="Arial, sans-serif" text-anchor="middle" dominant-baseline="middle">${item.text}</text>`;
+    labelSvg += `<text x="${lx}" y="${ly}" fill="#000000" font-size="11" font-family="Arial, sans-serif" text-anchor="middle" dominant-baseline="middle">${item.text}</text>`;
   });
 
   document.getElementById("radar-container").innerHTML = `
@@ -479,23 +479,23 @@ function renderArchetype(scores) {
 
   const profiles = {
     academic: {
-      title: "学術・研究型（Academic Focus）",
+      title: "学術・研究型 (Academic Focus)",
       desc: "ラテン語・ギリシャ語由来の抽象度の高い学術語彙に強みがあります。論文や専門書を読み解く基礎体力に優れています。"
     },
     business: {
-      title: "実務・戦略型（Business & Operations）",
+      title: "実務・戦略型 (Business & Operations)",
       desc: "意思決定やリスク管理に関わる実務語彙への反応が迅速です。現代のビジネス文書や会議で即戦力となる語彙構成です。"
     },
     literary: {
-      title: "文芸・表現型（Literary & Nuance）",
+      title: "文芸・表現型 (Literary & Nuance)",
       desc: "感情の機微や情景を描写する形容詞・文学表現を豊富に保有しています。原書小説の行間や比喩を楽しむ素養があります。"
     },
     slang: {
-      title: "口語・実践型（Colloquial & Contemporary）",
+      title: "口語・実践型 (Colloquial & Contemporary)",
       desc: "現代の日常会話やメディアで使われる自然な口語表現への感度が高く、実践的なコミュニケーションに強い語彙構成です。"
     },
     archaic: {
-      title: "古典・歴史型（Classical & Historical）",
+      title: "古典・歴史型 (Classical & Historical)",
       desc: "現代では使用頻度の低い古風な表現や格調高い語彙までカバーしています。古典文学や歴史文献の読解に適性があります。"
     }
   };
@@ -516,7 +516,7 @@ function renderAuthorSync(vocab, scores) {
     div.className = "sync-item";
     div.innerHTML = `
       <div class="sync-top">
-        <span>${author.name} <small style="color:var(--muted);font-weight:400;">(${author.work})</small></span>
+        <span>${author.name} <small style="color:#000000;font-weight:400;">(${author.work})</small></span>
         <span class="sync-pct">${ratio}%</span>
       </div>
       <div class="sync-bar"><div class="sync-bar-fill" style="width:${ratio}%"></div></div>
@@ -569,7 +569,7 @@ function renderWeakWords() {
 
   const items = Array.from(uniqueMap.values()).slice(0, 12);
   if (items.length === 0) {
-    listEl.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;">該当する境界線ワードは検出されませんでした。</p>`;
+    listEl.innerHTML = `<p style="color:#000000;font-size:0.88rem;">該当する境界線ワードは検出されませんでした。</p>`;
     return;
   }
 
@@ -633,7 +633,7 @@ document.getElementById("link-methodology").addEventListener("click", () => {
 
 document.getElementById("btn-share").addEventListener("click", () => {
   const archetype = document.getElementById("archetype-title").textContent;
-  const text = `【LEXICAL X-RAY 英語語彙サイズ診断】\n推定語彙数：${state.finalVocab.toLocaleString()}語族（95%信頼区間: ${state.ciLow.toLocaleString()}〜${state.ciHigh.toLocaleString()}語）\n判定：${getCefrLabel(state.finalVocab)}\n傾向：${archetype}\n#LexicalXRay #英語学習`;
+  const text = `【LEXICAL X-RAY 英語語彙サイズ診断】\n推定語彙数: ${state.finalVocab.toLocaleString()}語族 (95%信頼区間: ${state.ciLow.toLocaleString()}〜${state.ciHigh.toLocaleString()}語)\n判定: ${getCefrLabel(state.finalVocab)}\n傾向: ${archetype}\n#LexicalXRay #英語学習`;
   navigator.clipboard.writeText(text).then(() => {
     alert("診断結果をクリップボードにコピーしました。");
   });
